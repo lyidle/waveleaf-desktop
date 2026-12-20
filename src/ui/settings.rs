@@ -1,0 +1,447 @@
+use super::*;
+use crate::platform::login::{self, Login};
+use gpui_kit::base::A11yDisabledExt;
+use gpui_kit::component::{input::InputState, scroll::ScrollableElement};
+use std::path::{Path, PathBuf};
+
+fn profile_target(text: &str) -> Result<PathBuf> {
+    let path = path_field::parse(text)?;
+    ensure!(
+        path.is_dir() && !path.is_symlink(),
+        tr("请选择一个空文件夹，原数据将保留")
+    );
+    crate::storage::normal_path(&path)
+}
+
+impl Center {
+    pub(super) fn settings_nav(&self, compact: bool, cx: &Cx) -> Div {
+        let i = self.i;
+        let bg = blend(i.card, i.bg, 65);
+        let mut menu = col()
+            .w(px(if compact { 166. } else { 195. }))
+            .h_full()
+            .flex_shrink_0()
+            .bg(rgb(bg))
+            .border_r_1()
+            .border_color(rgb(i.border))
+            .px(px(13.))
+            .pt(px(21.))
+            .gap(px(6.))
+            .child(text(tr("设置"), 13., i.sub).px(px(12.)).mb(px(7.)));
+        for (page, icon, label) in [
+            (Page::General, "settings", tr("常规设置")),
+            (Page::Appearance, "palette", tr("外观设置")),
+            (Page::About, "info", tr("关于听澜")),
+            (Page::Library, "arrow-left", tr("返回音乐库")),
+        ] {
+            let active = self.page == page;
+            let id = if page == Page::Library {
+                menu = menu.child(div().mx(px(10.)).my(px(9.)).h(px(1.)).bg(rgb(i.border)));
+                "back-library".to_string()
+            } else {
+                format!("open-{icon}")
+            };
+            let fg = if active { i.accent } else { i.sub };
+            menu = menu.child(
+                clickable(id, if active { i.tint } else { bg }, i.tint)
+                    .w_full()
+                    .h(px(39.))
+                    .gap(px(9.))
+                    .px(px(10.))
+                    .child(glyph(icon, 16., fg))
+                    .child(
+                        text(label, 14., if active { fg } else { i.ink })
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .on_click(cx.listener(move |s, _, w, cx| s.show_page(page, w, cx))),
+            );
+        }
+        menu
+    }
+
+    fn choose_login(&mut self, next: Login, cx: &mut Cx) {
+        if self.setting_busy {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else {
+            self.problem("程序路径不可用");
+            cx.notify();
+            return;
+        };
+        let previous = self.c.login_for(&exe);
+        if previous == next {
+            return;
+        }
+        self.setting_busy = true;
+        self.notice = None;
+        cx.notify();
+        cx.spawn(async move |view, cx| {
+            let path = exe.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { login::apply(&path, previous, next) })
+                .await;
+            let mut changed = result.is_ok();
+            let _ = view.update(cx, |s, cx| {
+                s.setting_busy = false;
+                match result {
+                    Ok(()) => {
+                        // Keep changes made during the background OS operation.
+                        let mut c = s.c.clone();
+                        c.set_login(&exe, next);
+                        changed = !s.commit(c);
+                    }
+                    Err(e) => s.report(Err(e), ""),
+                }
+                cx.notify();
+            });
+            if changed {
+                let rollback = cx
+                    .background_executor()
+                    .spawn(async move { login::apply(&exe, next, previous) })
+                    .await;
+                if let Err(e) = rollback {
+                    let _ = view.update(cx, |s, cx| {
+                        s.report(Err(e), "");
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn choose_output(&mut self, name: &str, cx: &mut Cx) {
+        // The worker acknowledges only after both the output and the decoder
+        // are ready. A failed selection never overwrites the saved device.
+        self.notice = None;
+        self.transport.select_device(name.to_owned());
+        cx.notify();
+    }
+
+    pub(super) fn profile_input(path: &Path, w: &mut Window, cx: &mut Cx) -> Entity<InputState> {
+        let input = path_field::new(path, w, cx);
+        cx.subscribe_in(
+            &input,
+            w,
+            |_, field, event: &InputEvent, w, cx| match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } => w.focus_next(cx),
+                InputEvent::Blur => {
+                    if let Ok(path) = profile_target(&field.read(cx).value()) {
+                        path_field::set(field, &path, w, cx);
+                        cx.notify();
+                    }
+                }
+                InputEvent::Focus => {}
+            },
+        )
+        .detach();
+        input
+    }
+
+    fn change_location(&mut self, w: &mut Window, cx: &mut Cx) {
+        if self.library.busy || self.setting_busy {
+            self.problem("正在处理数据，请稍后重试");
+            cx.notify();
+            return;
+        }
+        let path = match profile_target(&self.profile.read(cx).value()) {
+            Ok(path) => path,
+            Err(e) => {
+                self.report(Err(e), "");
+                cx.notify();
+                return;
+            }
+        };
+        path_field::set(&self.profile, &path, w, cx);
+        self.notice = None;
+        cx.notify();
+        if path == self.db.root {
+            return;
+        }
+        ask(
+            tr("更改数据目录"),
+            tf(
+                "将设置和索引复制到 {0}。音乐文件和原数据保留在原处。",
+                &[&path.display()],
+            ),
+            w,
+            cx,
+            move |s, w, cx| {
+                if s.library.busy || s.setting_busy {
+                    s.problem("正在处理数据，请稍后重试");
+                    return;
+                }
+                let result = (|| {
+                    ensure!(
+                        profile_target(&s.profile.read(cx).value())? == path,
+                        tr("数据目录无效")
+                    );
+                    s.db.relocate(&s.c, &path)
+                })();
+                if result.is_ok() {
+                    path_field::set(&s.profile, &s.db.root, w, cx);
+                }
+                s.report(result, tr("已切换数据目录"));
+            },
+        );
+    }
+
+    fn location_panel(&self, cx: &Cx) -> Div {
+        let i = self.i;
+        let dirty = self.profile.read(cx).value().as_str() != self.db.root.to_string_lossy();
+        let mut heading = row()
+            .gap(px(4.))
+            .child(title(tr("数据目录"), 16., i.ink))
+            .child(grow());
+        if dirty {
+            heading = heading.child(
+                tool("restore-root", "rotate-ccw", tr("恢复当前位置"), i)
+                    .tab_index(0)
+                    .focus_visible(move |v| v.bg(rgb(i.tint)))
+                    .on_click(cx.listener(|s, _, w, cx| {
+                        path_field::set(&s.profile, &s.db.root, w, cx);
+                        s.notice = None;
+                        cx.notify();
+                    })),
+            );
+        }
+        heading = heading
+            .child(
+                tool("copy-root", "copy", tr("复制当前数据目录路径"), i)
+                    .tab_index(0)
+                    .focus_visible(move |v| v.bg(rgb(i.tint)))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(
+                            s.db.root.display().to_string(),
+                        ));
+                        s.report(Ok(()), tr("已复制数据目录路径"));
+                        cx.notify();
+                    })),
+            )
+            .child(
+                tool("open-root", "folder-open", tr("打开当前数据目录"), i)
+                    .tab_index(0)
+                    .focus_visible(move |v| v.bg(rgb(i.tint)))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.report(crate::platform::reveal(&s.db.root, true), "");
+                        cx.notify();
+                    })),
+            );
+        let choose = path_field::choose("change-root", i).on_click(cx.listener(|s, _, w, cx| {
+            if let Some(dir) =
+                path_field::pick(tr("请选择一个空文件夹，原数据将保留"), &s.profile, cx)
+            {
+                let result = profile_target(&dir.to_string_lossy()).map(|path| {
+                    path_field::set(&s.profile, &path, w, cx);
+                });
+                s.report(result, "");
+                cx.notify();
+            }
+        }));
+        let tone = if dirty {
+            i
+        } else {
+            Ink {
+                accent: i.bg,
+                white: i.sub,
+                ..i
+            }
+        };
+        let apply = button("apply-root", tr("应用"), "", tone, true);
+        let apply = if dirty {
+            apply
+                .tab_index(0)
+                .focus_visible(move |v| v.border_2().border_color(rgb(i.ink)))
+                .on_click(cx.listener(|s, _, w, cx| s.change_location(w, cx)))
+        } else {
+            apply.cursor_default()
+        };
+        panel(i).gap(px(6.)).child(heading).child(
+            row()
+                .w_full()
+                .gap(px(9.))
+                .child(path_field::field(
+                    "profile",
+                    tr("数据目录"),
+                    &self.profile,
+                    false,
+                ))
+                .child(choose)
+                .child(apply.a11y_disabled(!dirty)),
+        )
+    }
+
+    pub(super) fn general(&self, cx: &Cx) -> Div {
+        let i = self.i;
+        let selected = std::env::current_exe()
+            .map(|exe| self.c.login_for(&exe))
+            .unwrap_or_default();
+        let target = cx.weak_entity();
+        let starts = panel(i).child(
+            login_choices(selected, i, move |mode, cx| {
+                let _ = target.update(cx, |s, cx| s.choose_login(mode, cx));
+            })
+            .when(self.setting_busy, |d| d.opacity(0.55)),
+        );
+        let minimize = self.c.minimize_to_tray;
+        let close = panel(i).child(
+            clickable("close-to-tray", i.card, i.tint)
+                .w_full()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(5.))
+                        .child(title(lifecycle::setting(), 16., i.ink))
+                        .child(text(lifecycle::hint(minimize), 13., i.sub)),
+                )
+                .child(toggle(minimize == Some(true), i))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.remember_close(minimize != Some(true), cx);
+                })),
+        );
+        let mut output = panel(i).gap(px(4.)).child(
+            row()
+                .mb(px(3.))
+                .child(title(tr("播放设备"), 16., i.ink))
+                .child(grow())
+                .child(
+                    tool("refresh-devices", "refresh-cw", tr("刷新设备"), i)
+                        .on_click(cx.listener(|s, _, _, _| s.transport.refresh_devices())),
+                ),
+        );
+        let devices = self.transport.devices.as_ref();
+        let mut names = vec![String::new()];
+        if let Some(devices) = devices {
+            names.extend(devices.list.iter().cloned());
+        }
+        if !names.contains(&self.c.output) {
+            names.push(self.c.output.clone());
+        }
+        for name in names {
+            let active = name == self.c.output;
+            let label = if name.is_empty() {
+                match devices.map(|d| &d.default).filter(|n| !n.is_empty()) {
+                    Some(system) => format!("{}  ·  {system}", tr("系统默认")),
+                    None => tr("系统默认").to_owned(),
+                }
+            } else {
+                name.clone()
+            };
+            let fg = if active { i.accent } else { i.ink };
+            output = output.child(
+                clickable(
+                    format!("device-{name}"),
+                    if active { i.tint } else { i.card },
+                    i.tint,
+                )
+                .w_full()
+                .h(px(37.))
+                .gap(px(10.))
+                .px(px(12.))
+                .child(glyph(
+                    if active { "circle-check" } else { "headphones" },
+                    16.,
+                    fg,
+                ))
+                .child(text(label, 14., fg).min_w_0().flex_1().truncate())
+                .on_click(cx.listener(move |s, _, _, cx| s.choose_output(&name, cx))),
+            );
+        }
+        col()
+            .size_full()
+            .gap(px(9.))
+            .child(self.head(
+                tr("常规设置"),
+                tr("管理播放设备、启动与关闭方式和数据位置。"),
+            ))
+            .child(
+                col()
+                    .id("general-settings")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(
+                        col()
+                            .gap(px(13.))
+                            .pr(px(7.))
+                            .child(output)
+                            .child(starts)
+                            .child(close)
+                            .child(self.location_panel(cx)),
+                    ),
+            )
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::{Center, Page, Store};
+    use gpui_kit::{
+        AppContext, ClipboardItem, TestAppContext, base::Root, component::WindowExt, px, size,
+    };
+    use std::fs;
+
+    #[gpui_kit::test]
+    fn profile_draft_waits_for_apply_and_confirmation(cx: &mut TestAppContext) {
+        let tmp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, cfg) = Store::open(tmp.path().join("current")).unwrap();
+        let current = db.root.clone();
+        let next = current.with_file_name("新 位置");
+        fs::create_dir(&next).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let view = cx.new(|cx| {
+                let mut s = Center::new(db, cfg, w, cx);
+                // Keep the panel still without requesting the user's audio devices.
+                s.page = Page::General;
+                s
+            });
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        cx.simulate_resize(size(px(920.), px(780.)));
+        cx.simulate_scale_factor_change(2.);
+        cx.update(|w, cx| {
+            w.activate_window();
+            assert_eq!(
+                view.read(cx).profile.read(cx).value().as_str(),
+                current.to_string_lossy()
+            );
+        });
+        cx.run_until_parked();
+        let input = cx.debug_bounds("profile").unwrap();
+        cx.simulate_click(input.center(), Default::default());
+        cx.write_to_clipboard(ClipboardItem::new_string(next.display().to_string()));
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+            "cmd-a cmd-v"
+        } else {
+            "ctrl-a ctrl-v"
+        });
+        cx.update(|w, cx| {
+            assert_eq!(
+                view.read(cx).profile.read(cx).value().as_str(),
+                next.to_string_lossy()
+            );
+            assert!(!w.has_active_dialog(cx));
+        });
+        let choose = cx.debug_bounds("change-root").unwrap();
+        let apply = cx.debug_bounds("apply-root").unwrap();
+        assert!(input.right() < choose.left() && choose.right() < apply.left());
+        cx.simulate_click(apply.center(), Default::default());
+        cx.update(|w, cx| {
+            assert!(w.has_active_dialog(cx));
+            w.close_dialog(cx);
+            assert_eq!(view.read(cx).db.root, current);
+        });
+        assert!(!current.join(".waveleaf-location.json").exists());
+        assert!(fs::read_dir(next).unwrap().next().is_none());
+    }
+}

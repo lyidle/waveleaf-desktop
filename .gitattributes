@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=lf
+*.sh text eol=lf
+*.rs text eol=lf
+*.br binary
+*.mjs text eol=lf
+*.md text eol=lf
+*.tsv text eol=lf
+*.txt text eol=lf
+*.png binary
+*.ico binary
+*.icns binary

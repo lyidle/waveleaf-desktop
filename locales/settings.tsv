@@ -1,0 +1,47 @@
+zh-CN	en	ja
+找不到指定的输出设备，请到常规设置中重新选择	Output unavailable. Choose another device in General.	出力機器が見つかりません。一般設定で選び直してください。
+登录时启动	Start at login	ログイン時に起動
+高优先级	High priority	高優先度
+常规	Normal	通常
+关闭	Off	オフ
+高优先级使用当前用户的登录任务，启动两秒后恢复普通优先级。	High priority uses a logon task for this user. Normal priority resumes after two seconds.	高優先度ではログオンタスクを使い、起動の 2 秒後に通常の優先度に戻ります。
+高优先级使用当前用户的交互式 LaunchAgent，下次登录生效。	High priority uses a per-user interactive LaunchAgent at next login.	高優先度では次のログインからユーザー専用の対話型 LaunchAgent を使います。
+程序路径不可用	App path unavailable.	アプリのパスが無効です。
+已有其他登录项使用此名称	Another login item already uses this name.	同名のログイン項目があります。
+找不到系统目录	System directory not found.	システムフォルダーが見つかりません。
+无法更新当前用户的登录任务，请检查任务计划程序权限	Can’t update this user’s login task. Check Task Scheduler permissions.	ログインタスクを更新できません。タスクスケジューラの権限を確認してください。
+恢复原登录项失败	Can’t restore the previous login item.	元のログイン項目に戻せません。
+应用程序不可用	App unavailable.	アプリが見つかりません。
+找不到主目录	Home directory not found.	ホームフォルダーが見つかりません。
+登录项指向其他位置	Login item points to another location.	ログイン項目が別の場所を指しています。
+已存在其他同名登录项	A login item with this name already exists.	この名前のログイン項目はすでに存在します。
+此平台不支持登录启动	Start at login is unavailable here.	この環境はログイン時の起動に対応していません。
+请选择一个空文件夹，原数据将保留	Choose an empty folder. Original data will be kept.	空のフォルダーを選択してください。元のデータは保持されます。
+系统混音器已静音，请检查设备和应用音量	Audio muted in Windows. Check device and app volume.	Windows で消音中です。機器とアプリの音量を確認してください。
+播放设备	Audio output	出力機器
+收起播放详情	Collapse player	プレーヤーを閉じる
+展开播放详情	Expand player	プレーヤーを開く
+设置	Settings	設定
+常规设置	General	一般設定
+正在处理数据，请稍后重试	Busy. Try again shortly.	処理中です。しばらくしてからお試しください。
+更改数据目录	Change data folder	データ保存先を変更
+将设置和索引复制到 {0}。音乐文件和原数据保留在原处。	Copy settings and index to {0}. Music and original data will stay in place.	設定と索引を {0} にコピーします。音楽と元のデータはそのまま残ります。
+已切换数据目录	Data folder changed.	データ保存先を変更しました。
+刷新设备	Refresh devices	機器を再検出
+系统默认	System default	システムのデフォルト
+数据目录	Data folder	データ保存先
+应用	Apply	適用
+复制当前数据目录路径	Copy current data folder path	現在のデータ保存先のパスをコピー
+打开当前数据目录	Open current data folder	現在のデータ保存先を開く
+恢复当前位置	Restore current location	現在の場所に戻す
+已复制数据目录路径	Data folder path copied	データ保存先のパスをコピーしました
+管理播放设备、启动与关闭方式和数据位置。	Choose your audio output, startup and close behavior, and data folder.	再生機器、起動時と終了時の動作、データ保存先を設定します。
+版本 {0}  ·  {1}  ·  Rust / GPUI Kit	Version {0}  ·  {1}  ·  Rust / GPUI Kit	バージョン {0}  ·  {1}  ·  Rust / GPUI Kit
+应用许可	App license	アプリのライセンス
+GNU GPL 第 3 版 · GPL-3.0-only	GNU GPL version 3 · GPL-3.0-only	GNU GPL 第 3 版 · GPL-3.0-only
+霞鹜文楷	LXGW WenKai	LXGW WenKai
+收起许可	Hide license	閉じる
+查看许可	View license	表示
+完整许可与第三方声明	Licenses and third-party notices	ライセンスとサードパーティの表記
+包含应用、字体、图标和依赖的许可文本。	Includes the app, fonts, icons and libraries.	アプリ、フォント、アイコン、ライブラリを含みます。
+导出全部	Export all	すべて書き出す

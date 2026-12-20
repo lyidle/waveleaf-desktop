@@ -1,0 +1,64 @@
+zh-CN	en	ja
+无法打开歌曲，请检查文件位置和权限	Check the song’s location and access permissions.	曲の場所とアクセス権を確認してください。
+无法解码这首歌，请检查文件格式或完整性	Can’t play this track. Check the audio format or file integrity.	再生できません。音声の形式やファイルの破損を確認してください。
+这首歌无法跳转到指定位置	Can’t seek to this position in the track.	この曲の指定位置に移動できません。
+无法使用音频输出，请检查系统播放设备后重试	Check your audio output device and try again.	出力デバイスを確認してから、もう一度お試しください。
+正在扫描音乐文件夹…	Scanning music folders…	音楽フォルダーを検索中…
+没有找到可播放的音乐	No music found	音楽が見つかりません
+把音乐带到听澜	Bring your music to Waveleaf	Waveleaf に音楽を追加
+有文件夹无法访问，请检查路径或权限。	Check the path and permissions for inaccessible folders.	アクセスできないフォルダーがあります。パスと権限を確認してください。
+支持 FLAC、MP3、WAV、Ogg 和 M4A 等音频格式	Supported formats include FLAC, MP3, WAV, Ogg and M4A.	FLAC、MP3、WAV、Ogg、M4A などに対応しています。
+选择或拖入音乐文件夹，听澜会自动扫描子文件夹。	Choose a folder or drop it here. Subfolders are included.	音楽フォルダーを選択するか、ここにドロップ。サブフォルダーも検索します。
+添加文件夹	Add folder	フォルダーを追加
+重新扫描	Rescan folders	再スキャン
+播放全部	Play all	すべて再生
+没有可播放的歌曲	No playable tracks	再生できる曲がありません
+读取中 {0} / {1}	Reading {0} / {1}	読込中 {0} / {1}
+扫描中…	Scanning…	検索中…
+{0} 首	{0} tracks	{0} 曲
+{0} 首无法读取，{1} 处路径无法访问	Unreadable tracks · {0}  /  Inaccessible paths · {1}	読み込めない曲 {0} 件、アクセスできないパス {1} 件
+没有匹配的歌曲	No matching songs	一致する曲がありません
+点击爱心，收藏喜欢的歌曲	Click a heart to save a favorite	ハートをクリックしてお気に入りに追加
+播放过的歌曲会出现在这里	Songs you play will appear here	再生した曲がここに表示されます
+此文件夹中没有找到歌曲	No songs in this folder	このフォルダーに曲がありません
+歌曲	Song	曲名
+歌手	Artist	アーティスト
+专辑	Album	アルバム
+时长	Time	時間
+未知歌手	Unknown artist	不明なアーティスト
+取消收藏	Remove from favorites	お気に入りから外す
+收藏	Add to favorites	お気に入りに追加
+搜索歌曲、歌手、专辑	Songs, artists, albums	曲、歌手、アルバムを検索
+全部歌曲	All songs	すべての曲
+我的收藏	Favorites	お気に入り
+最近播放	Recent	再生履歴
+无法保存索引，下次将重新扫描	Couldn’t save the index. Waveleaf will scan again next time.	索引を保存できませんでした。次回再スキャンします。
+此文件夹已在音乐库中	This folder is already in your library	このフォルダーはすでに追加されています
+从音乐库中移除「{0}」？磁盘上的文件将保留。	Remove “{0}” from your library? Files on disk will be kept.	「{0}」をライブラリから外しますか？ディスク上のファイルは残ります。
+正在播放	Now playing	再生中
+已暂停	Paused	一時停止中
+加载中…	Loading…	読込中…
+待播放	Ready to play	再生待ち
+定位当前歌曲	Show current song	現在の曲を表示
+取消静音	Unmute	ミュート解除
+静音	Mute	ミュート
+暂停	Pause	一時停止
+播放	Play	再生
+关闭随机播放	Turn off shuffle	シャッフルをオフ
+随机播放	Shuffle	シャッフル
+上一首	Previous song	前の曲
+下一首	Next song	次の曲
+切换到列表循环	Repeat all	全曲リピート
+切换到单曲循环	Repeat one	1 曲リピート
+返回音乐库	Back to library	ライブラリに戻る
+切换到浅色	Use light mode	ライトモードにする
+切换到深色	Use dark mode	ダークモードにする
+音乐库	Library	ライブラリ
+文件夹	Folders	フォルダー
+外观设置	Appearance	外観設定
+关于听澜	About Waveleaf	Waveleaf について
+许可已导出	Licenses exported	ライセンスを書き出しました
+卸载听澜	Uninstall Waveleaf	ウェーブリーフをアンインストール
+关闭提示	Dismiss	閉じる
+文件不完整，时长仅计可播放部分	Incomplete file. Only playable audio is timed.	ファイルが不完全です。再生可能な部分の長さを表示します。
+文件不完整	Incomplete file	ファイルが不完全です

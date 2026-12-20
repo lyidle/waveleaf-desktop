@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 118 36" width="118" height="36" role="img" aria-labelledby="label">
+  <title id="label">使用指南</title>
+  <rect x=".5" y=".5" width="117" height="35" rx="10" fill="#eef2ff" stroke="#cbd6fa"/>
+  <path d="M26 12q-4-3-9-1v13q5-2 9 1 4-3 9-1V11q-5-2-9 1v13" fill="none" stroke="#4051b2" stroke-width="1.6" stroke-linejoin="round"/>
+  <text x="71" y="23" fill="#354595" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600">使用指南</text>
+</svg>

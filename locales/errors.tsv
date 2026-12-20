@@ -1,0 +1,29 @@
+zh-CN	en	ja
+请使用与已安装程序相同架构的升级包。	Use an upgrade package for the same architecture as the installed app.	インストール済みのアプリと同じアーキテクチャの更新パッケージを使用してください。
+无法完成安装检测，请检查磁盘连接后重试。	The installation check could not finish. Check that the drive is connected and try again.	インストールの確認が完了しませんでした。ドライブの接続を確認してから再試行してください。
+正在进行另一项安装，请稍后重试。	Another installation is in progress. Try again later.	ほかのインストールが進行中です。しばらくしてから再試行してください。
+已检测到安装副本，请重新打开向导查看版本。	An installed copy was found. Reopen setup to check its version.	インストール済みのアプリが見つかりました。ウィザードを開き直してバージョンを確認してください。
+安装状态已改变，请重新打开向导。	The installation has changed. Reopen setup.	インストール状況が変わりました。ウィザードを開き直してください。
+设置值超出范围	A setting is out of range.	設定値が範囲外です。
+音乐库配置无效	Invalid music library settings.	音楽ライブラリの設定が無効です。
+请选择可访问的音乐文件夹	Choose an accessible music folder.	アクセス可能な音楽フォルダーを選んでください。
+操作未完成，请重试	Couldn’t complete the action. Try again.	操作を完了できません。もう一度お試しください。
+文件或目录不存在	File or folder not found.	ファイルまたはフォルダーが見つかりません。
+没有访问权限，请检查文件或目录的权限	Access denied. Check the file or folder permissions.	アクセスできません。ファイルまたはフォルダーの権限を確認してください。
+已存在同名文件或文件夹	A file or folder with this name already exists.	同じ名前のファイルまたはフォルダーがすでにあります。
+文件内容不完整或格式无效	The file is incomplete or its format is invalid.	ファイルが不完全か、形式が正しくありません。
+系统无法完成此操作（错误代码 {0}）	The system couldn’t complete this action (error {0}).	操作を完了できませんでした（エラーコード {0}）。
+系统目录不可用	The system folder is unavailable.	システムフォルダーを使用できません。
+许可数据不完整	The license data is incomplete.	ライセンス情報が不完全です。
+应用许可数据不完整	The app license is incomplete.	アプリのライセンス情報が不完全です。
+文件路径已重定向	The file path has been redirected.	ファイルのパスがリダイレクトされています。
+无法定位应用目录	Couldn’t locate the application folder.	アプリのフォルダーが見つかりません。
+无法定位程序目录	Couldn’t locate the folder containing the executable.	実行ファイルがあるフォルダーが見つかりません。
+便携数据目录不可用	The portable data folder is unavailable.	ポータブル版のデータフォルダーを使用できません。
+无法定位应用数据目录	Couldn’t locate the app’s data folder.	アプリのデータフォルダーが見つかりません。
+无法创建数据目录	Couldn’t create the data folder.	データフォルダーを作成できませんでした。
+锁文件路径已改变	The lock file path has changed.	ロックファイルのパスが変更されました。
+此数据目录已由另一个听澜窗口使用	Another Waveleaf window is already using this data folder.	このデータフォルダーは別のウェーブリーフウィンドウですでに使用されています。
+设置文件过大，请先备份并检查设置	The settings file is too large. Back it up and review the settings first.	設定ファイルが大きすぎます。先にバックアップを作成して設定の内容を確認してください。
+无法读取设置，原文件已保留 · {0}	Couldn’t read the settings. The original file is intact · {0}	設定を読み込めませんでした。元のファイルは保持されています · {0}
+缺少内置字体资源	The bundled font is missing.	内蔵フォントがありません。

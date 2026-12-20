@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 36" width="132" height="36" role="img" aria-labelledby="label">
+  <title id="label">从源码构建</title>
+  <rect x=".5" y=".5" width="131" height="35" rx="10" fill="#eef2ff" stroke="#cbd6fa"/>
+  <path d="m21 13-5 5 5 5m9-10 5 5-5 5m-3-12-3 14" fill="none" stroke="#4051b2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="78" y="23" fill="#354595" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600">从源码构建</text>
+</svg>

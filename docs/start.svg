@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 118 36" width="118" height="36" role="img" aria-labelledby="label">
+  <title id="label">添加音乐</title>
+  <rect width="118" height="36" rx="10" fill="#4959ce"/>
+  <path fill="#fff" d="M20 11a1 1 0 0 1 1.5-.87l11 7a1 1 0 0 1 0 1.74l-11 7A1 1 0 0 1 20 25Z"/>
+  <text x="71" y="23" fill="#fff" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600">添加音乐</text>
+</svg>
