@@ -20,7 +20,7 @@ function Get-ReleaseDirectory([string]$Root, [switch]$SourceOnly, [switch]$Creat
 
 function Get-WaveleafSourceFiles([string]$Root) {
     $files = @(
-        '.gitattributes','.gitignore','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
+        '.gitattributes','.gitignore','.githooks/commit-msg','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
         'scripts/dev.ps1','scripts/package/all.ps1','scripts/package/windows.ps1','scripts/package/macos.ps1',
         'scripts/package/verify-release.ps1','scripts/package/bundle-source.ps1','scripts/lib/release.ps1',
         'scripts/lib/apple-cross.ps1','scripts/lib/build-tools.ps1','scripts/lib/windows-tools.ps1',
@@ -46,7 +46,6 @@ function Get-WaveleafSourceFiles([string]$Root) {
         'src/ui/appearance/mod.rs','src/ui/appearance/palette.rs','src/ui/appearance/picker.rs',
         'src/installer/wizard.rs','src/installer/integration.rs','src/installer/bootstrap.rs','src/installer/mac_entry.rs'
     )
-    if (Test-Path -LiteralPath "$Root/scripts/source-map.mjs") { $files += 'scripts/source-map.mjs' }
     # Check the ancestors of every explicit input before opening any files.
     $dirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($name in $files) {
