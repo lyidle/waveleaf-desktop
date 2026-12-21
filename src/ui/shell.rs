@@ -448,9 +448,9 @@ impl Center {
         );
         let mut actions = row().gap(px(11.));
         if self.installed {
-            actions = actions.child(button("uninstall", tr("卸载听澜"), "", i, false).on_click(
-                cx.listener(|s, _, w, cx| {
-                    match std::env::current_exe().and_then(|path| {
+            actions = actions.child(
+                danger_button("uninstall", tr("卸载听澜"), "trash", i).on_click(cx.listener(
+                    |s, _, w, cx| match std::env::current_exe().and_then(|path| {
                         std::process::Command::new(path).arg("--uninstall").spawn()
                     }) {
                         Ok(_) => w.remove_window(),
@@ -458,9 +458,9 @@ impl Center {
                             s.report(Err(e.into()), "");
                             cx.notify();
                         }
-                    }
-                }),
-            ));
+                    },
+                )),
+            );
         }
         col()
             .size_full()

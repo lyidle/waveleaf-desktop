@@ -138,7 +138,7 @@ impl Wizard {
             actions = actions.child(label(tr("正在检测已安装的听澜…"), 14., i.sub));
         }
         actions = actions.child(
-            button("back", tr("取消"), "", i, false)
+            button("back", tr("取消"), "x", i, false)
                 .tab_index(0)
                 .focus_visible(move |v| v.border_color(rgb(i.accent)))
                 .on_click(cx.listener(|s, _, w, _| {
@@ -155,19 +155,25 @@ impl Wizard {
                 ("rescan", tr("重新检测"))
             };
             actions = actions.child(
-                button(id, text, "", i, true)
-                    .tab_index(0)
-                    .focus_visible(move |v| v.border_2().border_color(rgb(i.ink)))
-                    .on_click(cx.listener(move |s, _, w, cx| {
-                        if s.step != Step::Installed {
-                            return;
-                        }
-                        if upgrade {
-                            s.check_running(w, cx);
-                        } else {
-                            s.detect_installations(w, cx);
-                        }
-                    })),
+                button(
+                    id,
+                    text,
+                    if upgrade { "refresh-cw" } else { "search" },
+                    i,
+                    true,
+                )
+                .tab_index(0)
+                .focus_visible(move |v| v.border_2().border_color(rgb(i.ink)))
+                .on_click(cx.listener(move |s, _, w, cx| {
+                    if s.step != Step::Installed {
+                        return;
+                    }
+                    if upgrade {
+                        s.check_running(w, cx);
+                    } else {
+                        s.detect_installations(w, cx);
+                    }
+                })),
             );
         }
         actions

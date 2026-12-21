@@ -245,7 +245,7 @@ impl Center {
                     action(
                         format!("metric-{n}-{flag}"),
                         caption,
-                        "",
+                        if flag { "clock" } else { "play" },
                         if by_time == flag { i.accent } else { i.sub },
                         i.accent,
                     )

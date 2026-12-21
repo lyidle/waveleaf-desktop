@@ -216,13 +216,15 @@ impl Center {
         let issue = path_field::parse(&value).err();
         let enabled = dirty && issue.is_none();
         let mut heading = row()
-            .gap(px(4.))
-            .child(text("*", 15., i.red))
+            .gap(px(7.))
+            .child(glyph("hard-drive", 17., i.accent))
             .child(title(tr("数据目录"), 16., i.ink))
+            .child(text("*", 15., i.red))
             .child(grow());
         if dirty {
             heading = heading.child(
-                tool("restore-root", "rotate-ccw", tr("恢复当前位置"), i)
+                button("restore-root", tr("重置"), "rotate-ccw", i, false)
+                    .aria_label(tr("恢复当前位置"))
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, w, cx| {
@@ -234,7 +236,8 @@ impl Center {
         }
         heading = heading
             .child(
-                tool("copy-root", "copy", tr("复制当前数据目录路径"), i)
+                button("copy-root", tr("复制"), "copy", i, false)
+                    .aria_label(tr("复制当前数据目录路径"))
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, _, cx| {
@@ -246,7 +249,8 @@ impl Center {
                     })),
             )
             .child(
-                tool("open-root", "folder-open", tr("打开当前数据目录"), i)
+                button("open-root", tr("打开"), "folder-open", i, false)
+                    .aria_label(tr("打开当前数据目录"))
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, _, cx| {
@@ -267,45 +271,45 @@ impl Center {
                 },
             );
         }));
-        let tone = if enabled {
-            i
-        } else {
-            Ink {
-                accent: i.bg,
-                white: i.sub,
-                ..i
-            }
-        };
-        let apply = button("apply-root", tr("应用"), "", tone, true);
+        let apply = button("apply-root", tr("应用"), "check", i, enabled);
         let apply = if enabled {
             apply
                 .tab_index(0)
                 .focus_visible(move |v| v.border_2().border_color(rgb(i.ink)))
                 .on_click(cx.listener(|s, _, w, cx| s.change_location(w, cx)))
         } else {
-            apply.cursor_default()
+            apply.opacity(0.55).cursor_default()
         };
-        panel(i)
-            .gap(px(6.))
-            .child(heading)
+        col()
+            .gap(px(14.))
             .child(
-                row()
-                    .w_full()
-                    .gap(px(9.))
-                    .child(path_field::field(
-                        "profile",
-                        tr("数据目录"),
-                        &self.profile,
-                        false,
-                        issue.as_ref().map(|_| i.red),
-                    ))
-                    .child(choose)
-                    .child(apply.a11y_disabled(!enabled)),
-            )
-            .children(
-                issue.map(|e| {
-                    text(crate::i18n::user_error(&e), 12., i.red).control("error-profile")
-                }),
+                panel(i)
+                    .gap(px(11.))
+                    .child(heading)
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(px(9.))
+                            .child(path_field::field(
+                                "profile",
+                                tr("数据目录"),
+                                &self.profile,
+                                false,
+                                issue.as_ref().map(|_| i.red),
+                            ))
+                            .child(choose)
+                            .child(apply.a11y_disabled(!enabled)),
+                    )
+                    .children(issue.map(|e| {
+                        text(crate::i18n::user_error(&e), 12., i.red).control("error-profile")
+                    }))
+                    .child(self.folder_row(
+                        tr("运行日志位置"),
+                        self.db.root.join("logs"),
+                        "logs".into(),
+                        None,
+                        cx,
+                    )),
             )
             .child(self.folders_panel(cx))
     }

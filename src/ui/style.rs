@@ -247,9 +247,26 @@ pub fn clickable(id: impl Into<SharedString>, bg: u32, hover: u32) -> Stateful<D
         .bg(rgb(bg))
         .hover(move |s| s.bg(rgb(hover)))
 }
-/// Action glyphs and captions share the same hit area and foreground transition.
-/// Rows own selection/hover fills, an action never draws another rectangle over it.
+/// Compact actions share one hit target and a tinted outline. The tint also
+/// keeps destructive commands visible before the pointer reaches them.
 pub fn action(
+    id: impl Into<SharedString>,
+    name: impl Into<SharedString>,
+    icon: &str,
+    fg: u32,
+    hover: u32,
+) -> Stateful<Div> {
+    action_content(id, name, icon, fg, hover)
+        .border_1()
+        .border_color(rgba((fg << 8) | 0x42))
+        .hover(move |v| {
+            v.text_color(rgb(hover))
+                .border_color(rgba((hover << 8) | 0x98))
+                .bg(rgba((hover << 8) | 0x0c))
+        })
+}
+
+fn action_content(
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     icon: &str,
@@ -271,8 +288,7 @@ pub fn action(
         .px(px(8.))
         .gap(px(5.))
         .text_size(px(12.))
-        .text_color(rgb(fg))
-        .hover(move |v| v.text_color(rgb(hover)));
+        .text_color(rgb(fg));
     if !icon.is_empty() {
         view = view
             .child(glyph(icon, 14., fg).group_hover(id.clone(), move |s| s.text_color(rgb(hover))));
@@ -354,7 +370,14 @@ pub fn choice(
     } else {
         (i.ink, i.accent, i.bg)
     };
-    action(id, name, icon, fg, over)
+    action_content(id, name, icon, fg, over)
+        .border_1()
+        .border_color(rgb(if on {
+            blend(i.card, i.accent, 56)
+        } else {
+            i.border
+        }))
+        .hover(move |v| v.text_color(rgb(over)).border_color(rgb(i.accent)))
         .bg(rgb(bg))
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -368,23 +391,48 @@ pub fn button(
     main: bool,
 ) -> Stateful<Div> {
     let name = name.into();
-    if name.is_empty() && !icon.is_empty() {
-        return action(id, name, icon, i.sub, i.accent).size(px(34.));
-    }
+    let square = name.is_empty();
     let bg = if main { i.accent } else { i.card };
     let fg = if main { i.white } else { i.ink };
-    let hover = if main { blend(fg, bg, 13) } else { i.accent };
-    let mut d = action(id, name, icon, fg, hover)
+    let over = if main { fg } else { i.accent };
+    let base = action_content(id, name, icon, fg, over)
+        .border_1()
+        .border_color(rgb(if main { bg } else { i.border }))
         .bg(rgb(bg))
-        .px(px(13.))
+        .px(px(if square { 0. } else { 13. }))
         .text_size(px(13.))
         .h(px(34.))
         .gap(px(7.))
-        .font_weight(FontWeight::SEMIBOLD);
-    if !main {
-        d = d.border_1().border_color(rgb(i.border))
-    }
-    d
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(move |v| {
+            v.text_color(rgb(over))
+                .border_color(rgb(i.accent))
+                .bg(rgb(if main {
+                    blend(bg, fg, 10)
+                } else {
+                    blend(bg, i.accent, 6)
+                }))
+        });
+    if square { base.w(px(34.)) } else { base }
+}
+pub fn danger_button(
+    id: impl Into<SharedString>,
+    name: impl Into<SharedString>,
+    icon: &str,
+    i: Ink,
+) -> Stateful<Div> {
+    button(
+        id,
+        name,
+        icon,
+        Ink {
+            ink: i.red,
+            accent: i.red,
+            border: blend(i.card, i.red, 38),
+            ..i
+        },
+        false,
+    )
 }
 pub fn switch_hit(id: impl Into<SharedString>) -> Stateful<Div> {
     let id = id.into();
@@ -491,7 +539,10 @@ pub fn tool(
         let id = id.into();
         hit(id.clone(), i)
             .group(id.clone())
-            .size(px(31.))
+            .size(px(32.))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(rgb(i.border))
             .aria_label(hint.clone())
             .menu_hint(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
             .child(
@@ -610,12 +661,17 @@ pub fn icon_button(
         .role(Role::Button)
         .aria_label(hint.clone())
         .size(px(32.))
-        .rounded_full()
+        .rounded(px(7.))
+        .border_1()
+        .border_color(rgba((fg << 8) | 0x37))
+        .hover(move |s| {
+            s.border_color(rgba((over << 8) | 0x98))
+                .bg(rgba((over << 8) | 0x0c))
+        })
         .flex_shrink_0()
         .justify_center()
         .cursor_pointer()
         .group(id.clone())
-        .hover(move |s| s.text_color(rgb(over)))
         .menu_hint(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
         .child(glyph(name, size, fg).group_hover(id, move |s| s.text_color(rgb(over))))
 }

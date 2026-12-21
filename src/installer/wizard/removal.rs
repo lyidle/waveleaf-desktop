@@ -125,7 +125,7 @@ impl Wizard {
 
     pub(super) fn running_actions(&self, actions: Div, i: Ink, cx: &Cx) -> Div {
         let danger = Ink { accent: i.red, ..i };
-        let force = button("force-close", tr("强制关闭并继续"), "", danger, true);
+        let force = button("force-close", tr("强制关闭并继续"), "power", danger, true);
         let force = if self.force_delay.is_some() {
             force.opacity(0.45).cursor_default()
         } else {
@@ -145,7 +145,7 @@ impl Wizard {
         actions
             .child(grow())
             .child(
-                button("cancel-close", tr("取消"), "", i, false)
+                button("cancel-close", tr("取消"), "x", i, false)
                     .tab_index(0)
                     .focus_visible(move |v| v.border_color(rgb(i.accent)))
                     .on_click(cx.listener(|s, _, _, cx| {

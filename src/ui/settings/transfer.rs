@@ -346,7 +346,7 @@ impl Center {
                     .child(title(tr("运行日志"), 16., i.ink))
                     .child(grow())
                     .child(
-                        tool("refresh-diagnostics", "refresh-cw", tr("刷新"), i).on_click(
+                        button("refresh-diagnostics", tr("刷新"), "refresh-cw", i, false).on_click(
                             cx.listener(|s, _, _, cx| {
                                 s.load_diagnostics(cx);
                                 cx.notify();
@@ -371,7 +371,7 @@ impl Center {
                         ),
                     )
                     .child(
-                        action("clear-log", tr("清理日志"), "trash", i.red, i.red).on_click(
+                        danger_button("clear-log", tr("清理日志"), "trash", i).on_click(
                             cx.listener(|_, _, w, cx| {
                                 ask(
                                     tr("清理日志"),

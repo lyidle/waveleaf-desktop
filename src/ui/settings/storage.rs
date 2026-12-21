@@ -13,7 +13,7 @@ pub(in crate::ui) struct Space {
 }
 
 impl Center {
-    fn folder_row(
+    pub(super) fn folder_row(
         &self,
         label: impl Into<SharedString>,
         path: PathBuf,
@@ -24,8 +24,9 @@ impl Center {
         let i = self.i;
         let copy = path.clone();
         let mut item = row()
-            .gap(px(5.))
-            .min_h(px(62.))
+            .gap(px(7.))
+            .pt(px(10.))
+            .min_h(px(56.))
             .w_full()
             .border_t_1()
             .border_color(rgb(i.border))
@@ -38,19 +39,20 @@ impl Center {
                     .child(text(path.display().to_string(), 13., i.sub).truncate()),
             )
             .child(
-                tool(format!("copy-{id}"), "copy", tr("复制路径"), i).on_click(cx.listener(
-                    move |s, _, _, cx| {
+                button(format!("copy-{id}"), tr("复制"), "copy", i, false)
+                    .aria_label(tr("复制路径"))
+                    .on_click(cx.listener(move |s, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(
                             copy.display().to_string(),
                         ));
                         s.report(Ok(()), tr("路径已复制"));
                         cx.notify()
-                    },
-                )),
+                    })),
             )
             .child(
-                tool(format!("open-{id}"), "folder-open", tr("打开文件夹"), i).on_click(
-                    cx.listener(move |s, _, _, cx| {
+                button(format!("open-{id}"), tr("打开"), "folder-open", i, false)
+                    .aria_label(tr("打开文件夹"))
+                    .on_click(cx.listener(move |s, _, _, cx| {
                         let result = if id == "logs" {
                             crate::storage::diagnostics::directory(&s.db.root)
                                 .and_then(|dir| crate::platform::reveal(&dir, true))
@@ -59,12 +61,12 @@ impl Center {
                         };
                         s.report(result, "");
                         cx.notify()
-                    }),
-                ),
+                    })),
             );
         if let Some(n) = remove {
             item = item.child(
-                tool(format!("forget-root-{n}"), "minus", tr("从音乐库移除"), i)
+                danger_button(format!("forget-root-{n}"), tr("移除"), "minus", i)
+                    .aria_label(tr("从音乐库移除"))
                     .on_click(cx.listener(move |s, _, w, cx| s.remove_root(n, w, cx))),
             );
         }
@@ -72,35 +74,23 @@ impl Center {
     }
     pub(super) fn folders_panel(&self, cx: &Cx) -> Div {
         let i = self.i;
-        let mut list = col()
-            .w_full()
-            .mt(px(9.))
-            .child(self.folder_row(
-                tr("运行日志位置"),
-                self.db.root.join("logs"),
-                "logs".into(),
-                None,
-                cx,
-            ))
-            .child(
-                row()
-                    .gap(px(8.))
-                    .py(px(9.))
-                    .border_t_1()
-                    .border_color(rgb(i.border))
-                    .child(title(tr("音乐文件夹"), 16., i.ink))
-                    .child(grow())
-                    .child(
-                        button(
-                            "add-library-folder",
-                            tr("添加文件夹"),
-                            "folder-plus",
-                            i,
-                            false,
-                        )
-                        .on_click(cx.listener(|s, _, w, cx| s.pick_folder(w, cx))),
-                    ),
-            );
+        let mut list = panel(i).gap(px(10.)).child(
+            row()
+                .gap(px(8.))
+                .child(glyph("music", 17., i.accent))
+                .child(title(tr("音乐文件夹"), 16., i.ink))
+                .child(grow())
+                .child(
+                    button(
+                        "add-library-folder",
+                        tr("添加文件夹"),
+                        "folder-plus",
+                        i,
+                        false,
+                    )
+                    .on_click(cx.listener(|s, _, w, cx| s.pick_folder(w, cx))),
+                ),
+        );
         for (n, p) in self.c.roots.iter().enumerate() {
             list = list.child(
                 self.folder_row(
@@ -224,12 +214,12 @@ impl Center {
                     ))
                 })
                 .child(
-                    tool("refresh-storage", "refresh-cw", tr("刷新"), i).on_click(cx.listener(
-                        |s, _, _, cx| {
+                    button("refresh-storage", tr("刷新"), "refresh-cw", i, false).on_click(
+                        cx.listener(|s, _, _, cx| {
                             s.load_diagnostics(cx);
                             cx.notify()
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         );
         if self.space.usage.is_some() {
@@ -274,7 +264,7 @@ impl Center {
             )
         };
         let scan = if self.library.busy {
-            button("cancel-index", tr("取消构建"), "", i, false)
+            button("cancel-index", tr("取消构建"), "x", i, false)
                 .on_click(cx.listener(|s, _, _, cx| s.cancel_scan(cx)))
         } else {
             button("rebuild-index", tr("重建索引"), "refresh-cw", i, false)
@@ -304,7 +294,7 @@ impl Center {
             .sum::<u64>();
         let mut body = panel(i).child(modes).child(text(hint, 13., i.sub)).child(
             line(tr("歌曲信息缓存"), cache_hint).child(scan).child(
-                action("clear-cache", tr("清理缓存"), "trash", i.red, i.red)
+                danger_button("clear-cache", tr("清理缓存"), "trash", i)
                     .on_click(cx.listener(|_, _, w, cx| {
                     ask(
                         tr("清理缓存"),
@@ -339,7 +329,7 @@ impl Center {
         );
         body = body
             .child(line(tr("内存缓存"), memory).child(
-                action("release-art", tr("释放内存"), "", i.accent, i.ink).on_click(cx.listener(
+                button("release-art", tr("释放内存"), "eraser", i, false).on_click(cx.listener(
                     |s, _, _, cx| {
                         s.art.invalidate();
                         for item in &mut s.library.tracks {
@@ -363,7 +353,7 @@ impl Center {
                         } else {
                             tr("检查完整性")
                         },
-                        "",
+                        "hard-drive",
                         i,
                         false,
                     )

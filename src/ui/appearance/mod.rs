@@ -285,7 +285,7 @@ impl Center {
         }
         let head = head
             .child(
-                button("cancel-look", tr("取消"), "", i, false).on_click(cx.listener(
+                button("cancel-look", tr("取消"), "x", i, false).on_click(cx.listener(
                     |v, _, w, cx| {
                         v.notice = None;
                         v.load_look(w, cx);
