@@ -66,7 +66,11 @@ cargo test --locked --all-features
 pwsh -NoProfile -File scripts/check/smoke.ps1 -Music ./target/demo-music
 ```
 
-[smoke.ps1](../scripts/check/smoke.ps1) 默认覆盖简体中文、英语和日语。可加 `-Locale zh-CN` 缩小范围，或加 `-FullLibrary` 逐首检查解码与跳转，包括 50% 和 95% 位置。完整检查的样本需同时包含 FLAC 和 MP3。脚本使用隔离配置和应用内静音。截图写入 `target/qa/` 及语言子目录，再次执行可能覆盖同名文件。只发布经人工检查的演示图。
+[smoke.ps1](../scripts/check/smoke.ps1) 默认覆盖简体中文、英语和日语。可加 `-Locale zh-CN` 缩小范围，或加 `-FullLibrary` 逐首检查解码与跳转，包括 50% 和 95% 位置。完整检查的样本需同时包含 FLAC 和 MP3。脚本使用隔离配置和应用内静音。每次运行新建 `target/qa/smoke-<编号>/` 及语言子目录，逐张核对输出。实测曲目详情会显示文件路径和输出设备，只发布人工核对过的演示图。
+
+截图流程还检查快速反向切换主题、曲目多选、艺术家和专辑排序、队列、播放设备浮层、统计、歌词排版和日志。Windows 以隐藏窗口验证歌词置顶与锁定穿透。局部快捷键可在虚拟窗口内测试。全局注册、跨应用触发和全屏切换需在对应系统的独立桌面会话中检查，截图流程不会占用系统快捷键。
+
+批量文件测试只在临时目录使用合成样本。先执行 `cargo test --locked --all-features storage::operations`，再检查同名目标保护、取消后保留已完成项、重扫后的队列与收藏引用。播放验证可用 `cargo test --locked --all-features five_playable_partial_files` 区分可解码片段与损坏文件。
 
 已构建对应平台的 Windows 便携 ZIP 后，可在兼容的 Windows 主机运行以下命令。
 
@@ -130,6 +134,8 @@ pwsh -NoProfile -File scripts/package/verify-release.ps1
 [verify-release.ps1](../scripts/package/verify-release.ps1) 检查安装载荷、便携包、架构、资源和源码内容，并核对 `dist/SHA256SUMS.txt` 中的 11 项摘要，即五对安装版与便携版加一个源码包。只有明确要重写清单时才加 `-WriteHashes`。正常复验应保留原清单，以便发现差异。
 
 ## 平台验收
+
+Windows 打包后，运行 `cargo test --locked --features packed-setup --bin waveleaf measure_release_install -- --ignored --nocapture`，在临时目录内核对程序、卸载器和安装记录的长度。移除后会检查测试歌曲是否保留。测 x86 时给 Cargo 加 `--target i686-pc-windows-msvc`，测试进程与待测程序要同架构。
 
 安装完成后，核对每条路径可复制，右侧「打开」能进入对应目录。程序目录须有 `Uninstall.exe` 或 `Uninstall.app`。双击只打开选择页，取消后文件保持不变。用隔离目录检查仅清理索引、移除程序与系统项、全部清理三种情况，始终保留原始音乐。再次关闭主窗口应沿用上次的选择，托盘菜单可恢复窗口和退出。
 
