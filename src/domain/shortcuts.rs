@@ -75,7 +75,7 @@ impl Cmd {
                 if cfg!(target_os = "macos") {
                     "Ctrl + Shift + W"
                 } else {
-                    "Ctrl + Alt + W"
+                    "Ctrl + Alt + M"
                 }
             }
             Self::PlayGlobal => {

@@ -59,7 +59,7 @@ Mac 部署目标为 macOS 12。上述安装 ZIP 来自 Windows 交叉构建。�
 
 | 默认全局操作 | Windows | macOS |
 | --- | --- | --- |
-| 显示或隐藏主窗口 | Ctrl + Alt + W | Control + Shift + W |
+| 显示或隐藏主窗口 | Ctrl + Alt + M | Control + Shift + W |
 | 上一首、播放或暂停、下一首 | Ctrl + Alt 加 ←、空格或 → | Control + Shift 加 J、K 或 L |
 | 显示或隐藏桌面歌词 | Ctrl + Alt + L | Control + Shift + D |
 
