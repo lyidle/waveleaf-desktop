@@ -146,7 +146,7 @@ impl Center {
             // Keep a way out even if the settings directory stays unavailable.
             ask(
                 tr(NAME),
-                format!("settings.json\n{}", i18n::user_error(&error)),
+                format!("waveleaf.db\n{}", i18n::user_error(&error)),
                 w,
                 cx,
                 |_, w, _| w.remove_window(),

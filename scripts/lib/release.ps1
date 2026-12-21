@@ -37,7 +37,7 @@ function Get-WaveleafSourceFiles([string]$Root) {
         'scripts/lib/font-pack.mjs','src/ui/font.rs','src/ui/font/glyphs.rs','src/packed.rs',
         'scripts/package/artwork.mjs','scripts/lib/embedded.mjs','scripts/lib/mac-types.mjs','scripts/lib/mac-resources.mjs',
         'scripts/lib/release-flags.mjs','scripts/lib/windows-payload.mjs','scripts/lib/windows-verify.mjs',
-        'scripts/check/locales.mjs','scripts/check/smoke.ps1','scripts/check/portable.ps1','scripts/lib/catalog.mjs',
+        'scripts/check/locales.mjs','scripts/check/smoke.ps1','scripts/check/portable.ps1','scripts/lib/catalog.mjs','scripts/lib/fixture.mjs','src/storage/schema.sql',
         'locales/languages.tsv','locales/launcher.tsv','locales/music.tsv','locales/appearance.tsv',
         'src/i18n/build.rs','src/i18n/mod.rs','src/i18n/launcher.rs','src/i18n/message.rs',
         'src/audio/mod.rs','src/audio/length.rs','src/audio/tests.rs','src/storage/library.rs',

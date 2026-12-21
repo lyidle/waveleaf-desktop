@@ -38,7 +38,7 @@ impl Center {
     pub(in crate::ui) fn export_payload(&self, payload: Payload, w: &mut Window, cx: &mut Cx) {
         let filename = format!("Waveleaf-{}.json", payload.part().slug());
         Picker::save(tr("导出配置"), filename).pick(w, cx, move |s, path, _, cx| {
-            let result = if path == s.db.root.join("settings.json") {
+            let result = if path == s.db.root.join("waveleaf.db") {
                 Err(anyhow::anyhow!(tr("请选择其他文件")))
             } else {
                 payload.export(&path)
@@ -138,7 +138,7 @@ impl Center {
             [
                 ("backup-tab".into(), tr("导入与导出").into()),
                 ("location-tab".into(), tr("本机存储").into()),
-                ("diagnostic-tab".into(), tr("运行日志").into()),
+                ("diagnostic-tab".into(), tr("空间管理").into()),
             ],
             self.storage_tab,
             cx,
@@ -154,7 +154,7 @@ impl Center {
         );
         let body = match self.storage_tab {
             1 => self.location_panel(cx),
-            2 => self.diagnostic_panel(cx),
+            2 => self.space_panel(cx).child(self.diagnostic_panel(cx)),
             _ => {
                 let mut sections = panel(i).gap_0();
                 for (n, (part, icon, label, desc)) in [
@@ -288,22 +288,30 @@ impl Center {
     // fresh read cancels delivery of an earlier snapshot after a clear.
     pub(in crate::ui) fn load_diagnostics(&mut self, cx: &mut Cx) {
         self.log_rows = None;
+        self.space.usage = None;
         let root = self.db.root.clone();
         self.log_read = Some(cx.spawn(async move |view, cx| {
             let data = cx
                 .background_executor()
                 .spawn(async move {
-                    diagnostics::snapshot(&root).map(|s| {
+                    let usage = crate::storage::database::measure(&root);
+                    let lines = diagnostics::snapshot(&root).map(|s| {
                         s.lines()
                             .rev()
                             .take(40)
                             .map(|line| line.chars().take(320).collect::<String>())
                             .collect::<Vec<_>>()
-                    })
+                    });
+                    (usage, lines)
                 })
                 .await;
             let _ = view.update(cx, move |s, cx| {
-                s.log_rows = Some(data);
+                if let Ok(usage) = data.0 {
+                    s.space.usage = Some(usage)
+                } else {
+                    s.problem("无法读取空间占用");
+                }
+                s.log_rows = Some(data.1);
                 cx.notify();
             });
         }));

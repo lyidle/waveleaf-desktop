@@ -61,8 +61,6 @@ fn default_keeps_profiles_and_opt_in_deletes_only_validated_app_files() -> Resul
     cfg.add_root(&external)?;
     let note = root.join("song.flac");
     let asset = root.join("cover.jpg");
-    let cache = root.join("index.json");
-    fs::write(&cache, "[]")?;
     let keep = root.join("song.lrc");
     db.save(&cfg)?;
     let settings = root.join(SETTINGS);
@@ -81,9 +79,8 @@ fn default_keeps_profiles_and_opt_in_deletes_only_validated_app_files() -> Resul
     drop(db);
     Plan::prepare(&spec, Removal::default(), &root)?.apply(&spec)?;
     assert_eq!(fs::read(&settings)?, original);
-    assert!(cache.is_file());
     Plan::prepare(&spec, data_only(), &root)?.apply(&spec)?;
-    assert!(!settings.exists() && !cache.exists() && !root.join(LOCK).exists());
+    assert!(!settings.exists() && !root.join(LOCK).exists());
 
     assert!(spec.dir.join(RECEIPT).is_file() && root.join(OWNER).is_file());
     let (db, cfg) = storage::Store::open(root.clone())?;
@@ -117,12 +114,12 @@ fn data_only_keeps_login_and_system_only_clears_just_login() -> Result<()> {
         login_owner: Some(crate::platform::login::identity(&executable(&spec.dir))),
         ..Default::default()
     };
-    fs::write(&path, serde_json::to_vec(&cfg)?)?;
+    storage::profile::save(&root, &cfg, &Default::default(), false)?;
     Plan::prepare(&spec, data_only(), &root)?.apply(&spec)?;
-    let reset: Preferences = serde_json::from_slice(&fs::read(&path)?)?;
+    let reset: Preferences = storage::profile::load(&path)?.unwrap();
     assert_eq!(reset.login, mode);
     assert_eq!(reset.language, crate::i18n::Language::System);
-    fs::write(&path, serde_json::to_vec(&cfg)?)?;
+    storage::profile::save(&root, &cfg, &Default::default(), false)?;
     let system = Removal {
         program: false,
         ..Default::default()
@@ -130,7 +127,7 @@ fn data_only_keeps_login_and_system_only_clears_just_login() -> Result<()> {
     Plan::prepare(&spec, system, &root)?.apply(&spec)?;
     cfg.login = Mode::Off;
     cfg.login_owner = None;
-    let saved: Preferences = serde_json::from_slice(&fs::read(path)?)?;
+    let saved: Preferences = storage::profile::load(&path)?.unwrap();
     assert_eq!(serde_json::to_value(saved)?, serde_json::to_value(cfg)?);
     Ok(())
 }
@@ -139,13 +136,14 @@ fn data_only_keeps_login_and_system_only_clears_just_login() -> Result<()> {
 fn refuses_foreign_files_changed_selections_and_hard_links_before_deleting() -> Result<()> {
     let (temp, spec, root) = fixture()?;
     let path = root.join(SETTINGS);
-    let valid = serde_json::to_vec(&Preferences::default())?;
+    storage::profile::save(&root, &Preferences::default(), &Default::default(), false)?;
+    let valid = fs::read(&path)?;
     fs::write(&path, "{}")?;
     assert!(Plan::prepare(&spec, data_only(), &root).is_err());
     assert_eq!(fs::read(&path)?, b"{}");
     fs::write(&path, &valid)?;
     assert!(Plan::prepare(&spec, data_only(), temp.path()).is_err());
-    let invalid = root.join("index.json");
+    let invalid = root.join("waveleaf.db-wal");
     fs::create_dir_all(invalid.parent().unwrap())?;
     fs::write(&invalid, "unrelated")?;
     assert!(Plan::prepare(&spec, data_only(), &root).is_err());
@@ -180,8 +178,8 @@ fn moved_profile_requires_both_owners_and_locks_and_can_reopen_after_reset() -> 
         language: crate::i18n::Language::Japanese,
         ..Default::default()
     };
-    let saved = serde_json::to_vec(&cfg)?;
-    fs::write(&settings, &saved)?;
+    storage::profile::save(&target, &cfg, &Default::default(), false)?;
+    let saved = fs::read(&settings)?;
     fs::write(&pointer, serde_json::to_vec(&target)?)?;
     assert!(Plan::prepare(&spec, data_only(), &target).is_err());
     assert_eq!(fs::read(&settings)?, saved);

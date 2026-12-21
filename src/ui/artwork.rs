@@ -136,6 +136,17 @@ impl Artwork {
             })
             .clone()
     }
+    pub fn bytes(&self) -> u64 {
+        let mut seen = HashSet::new();
+        self.items
+            .values()
+            .filter_map(|(_, p)| p.as_ref())
+            .chain(self.backdrop.iter().map(|(_, p)| p))
+            .filter(|p| seen.insert(Arc::as_ptr(p)))
+            .filter_map(|p| p.as_bytes(0))
+            .map(|bytes| bytes.len() as u64)
+            .sum()
+    }
     pub fn invalidate(&mut self) {
         self.pending.clear();
         self.files = Default::default();

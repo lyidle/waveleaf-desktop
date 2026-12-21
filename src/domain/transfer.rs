@@ -74,6 +74,7 @@ pub enum Payload {
         volume: u8,
         pinned: bool,
         play_mode: crate::domain::queue::PlayMode,
+        index_mode: super::config::IndexMode,
     },
     Keys(Bindings),
     Desktop(Box<Desktop>),
@@ -97,6 +98,7 @@ impl Payload {
                 volume: c.volume,
                 pinned: c.pinned,
                 play_mode: c.play_mode,
+                index_mode: c.index_mode,
             },
             Part::Keys => Self::Keys(c.keys.clone()),
             Part::Desktop => Self::Desktop(Box::new(c.desktop.clone())),
@@ -172,6 +174,7 @@ impl Payload {
                 volume,
                 pinned,
                 play_mode,
+                index_mode,
             } => {
                 next.language = language;
                 next.login = login;
@@ -180,6 +183,7 @@ impl Payload {
                 next.volume = volume;
                 next.pinned = pinned;
                 next.play_mode = play_mode;
+                next.index_mode = index_mode;
             }
             Self::Keys(keys) => next.keys = keys.clone(),
             Self::Desktop(settings) => next.desktop = (**settings).clone(),

@@ -224,6 +224,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "desk-palettes",
             "keys",
             "storage",
+            "locations",
             "activity",
             "appearance",
             "picker",
@@ -324,9 +325,11 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 | "range-month" | "range-year" | "range-all" => {
                     cx.update(|w, cx| press(w, cx, name)).unwrap()
                 }
-                "desk-layout" | "desk-palettes" | "activity" => view
+                "locations" | "desk-layout" | "desk-palettes" | "activity" => view
                     .update(cx, |s, cx| {
-                        if name == "activity" {
+                        if name == "locations" {
+                            s.storage_tab = 1;
+                        } else if name == "activity" {
                             s.storage_tab = 2;
                             s.load_diagnostics(cx);
                         } else {
@@ -695,10 +698,9 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     "saved" => {
                         assert_eq!(s.c.colors.active().color, 0x059669);
                         assert_eq!(s.c.mode, 2);
-                        let from_disk: Config = serde_json::from_slice(
-                            &std::fs::read(s.db.root.join("settings.json")).unwrap(),
-                        )
-                        .unwrap();
+                        let from_disk = crate::storage::Store::read_settings(&s.db.root)
+                            .unwrap()
+                            .unwrap();
                         assert_eq!(from_disk.colors, s.c.colors);
                         assert_eq!(from_disk.favorites, s.c.favorites);
                         assert_eq!(from_disk.roots, s.c.roots);

@@ -45,3 +45,40 @@ zh-CN	en	ja
 日志目录已重定向	The log folder was redirected.	ログフォルダがリダイレクトされています。
 日志文件已重定向	The log file was redirected.	ログファイルがリダイレクトされています。
 已读取部分时长	Partial duration	一部の再生時間のみ取得
+应用占用	App storage	アプリの使用量
+用户数据	User data	ユーザーデータ
+可清理 {0}	{0} reclaimable	{0} を解放可能
+运行日志位置	Log folder	ログの場所
+本地数据库	Local database	ローカルデータベース
+检查完整性	Check integrity	整合性を確認
+数据库检查通过	Database check passed	データベースは正常です
+数据库尚未创建	No database yet	データベースは未作成です
+数据库检查失败，请先备份应用数据。	Database check failed. Back up your app data first.	データベースの確認に失敗しました。まずアプリのデータをバックアップしてください。
+按需	On demand	必要時
+自动	Automatic	自動
+取消构建	Cancel indexing	作成を中止
+可重建缓存	Rebuildable cache	再作成できるキャッシュ
+正在读取空间占用…	Measuring storage…	使用量を取得中…
+释放内存	Free memory	メモリを解放
+正在索引 {0} / {1}	Indexing {0} of {1}	インデックス作成中 {0} / {1}
+空间管理	Manage space	容量の管理
+路径已复制	Path copied	パスをコピーしました
+打开文件夹	Open folder	フォルダーを開く
+从音乐库移除	Remove from library	ライブラリから削除
+已清理可重建缓存	Cleared rebuildable cache	再作成できるキャッシュを消去しました
+清理未完成，请稍后重试	Could not finish clearing the cache. Try again later.	キャッシュを消去できませんでした。後でもう一度お試しください。
+无法读取空间占用	Unable to measure storage	使用量を取得できません
+搜索索引	Search index	検索インデックス
+直接匹配歌曲信息，不保留搜索文本。	Match song details directly without keeping a search index.	検索用の文字列を保存せずに曲情報を直接検索します。
+首次搜索时为匹配范围内的歌曲建立索引。	Index songs in the current view when you first search.	最初の検索時に表示範囲の曲のインデックスを作成します。
+扫描时为全部歌曲建立搜索索引。	Build the search index for all songs during scans.	スキャン時に全曲の検索インデックスを作成します。
+正在扫描…	Scanning…	スキャン中…
+已缓存 {0} 首 · 可回收 {1}	{0} tracks cached · {1} reclaimable	{0} 曲を保存済み · {1} 解放可能
+重建索引	Rebuild index	再構築
+歌曲信息缓存	Track metadata	曲情報キャッシュ
+清理缓存	Clear cache	キャッシュを消去
+清空歌曲信息、搜索文本和封面缓存？音乐、歌单、收藏和收听记录会保留。	Clear cached metadata, search text and artwork? This keeps music, playlists, favorites and listening history.	曲情報、検索用の文字列とカバー画像のキャッシュを消去しますか？曲、プレイリスト、お気に入りと再生履歴は残ります。
+封面 {0} · 搜索 {1}	Artwork {0} · Search {1}	ジャケット {0} · 検索 {1}
+内存缓存	In-memory cache	メモリ内のキャッシュ
+已释放内存缓存	Released cached data from memory	メモリ内のキャッシュを解放しました
+正在处理…	Working…	処理中…

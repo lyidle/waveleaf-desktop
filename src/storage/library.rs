@@ -1,6 +1,7 @@
 //! Discover paths first. The UI can play an item as soon as its path is known.
 //! Expensive tag reads are batched and never run on GPUI's foreground thread.
-use super::files;
+use super::{database, tag_index};
+use crate::domain::config::IndexMode;
 use async_channel::Sender;
 use lofty::{
     config::{ParseOptions, ParsingMode},
@@ -124,8 +125,8 @@ pub struct Track {
 }
 
 impl Track {
-    fn refresh_search(&mut self) {
-        self.search = format!(
+    pub fn search_text(&self) -> String {
+        format!(
             "{}\n{}\n{}\n{}\n{}",
             self.tags.title,
             self.tags.artist,
@@ -133,11 +134,16 @@ impl Track {
             self.tags.album_artist,
             self.path.file_stem().unwrap_or_default().to_string_lossy()
         )
-        .to_lowercase();
+        .to_lowercase()
+    }
+    pub fn refresh_search(&mut self) {
+        self.search = self.search_text();
     }
     pub fn apply(&mut self, tags: Tags) {
         self.tags = tags;
-        self.refresh_search();
+        if !self.search.is_empty() {
+            self.refresh_search();
+        }
     }
     pub fn lossless(&self) -> bool {
         !self.tags.unreadable && self.tags.encoding.lossless()
@@ -250,20 +256,10 @@ pub enum Update {
     },
 }
 
-type Cache = HashMap<PathBuf, (u64, u64, Tags)>;
+pub(super) type Cache = HashMap<PathBuf, (u64, u64, Tags)>;
 
 fn cache(path: &Path) -> Option<Cache> {
-    let meta = fs::symlink_metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
-        return None;
-    }
-    let items: Vec<Track> = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
-    let count = items.len();
-    let cache: Cache = items
-        .into_iter()
-        .map(|t| (t.path, (t.size, t.modified, t.tags)))
-        .collect();
-    (cache.len() == count).then_some(cache)
+    tag_index::read(path).ok().flatten()
 }
 
 /// Only background workers take the lock. A newer scan must observe any
@@ -283,9 +279,21 @@ impl Scanner {
         self.latest.load(Ordering::Relaxed) == id
     }
 
+    #[cfg(test)]
     pub fn scan(&self, id: u64, roots: Vec<PathBuf>, home: PathBuf, send: Sender<Update>) {
+        self.run(id, roots, home, send, IndexMode::Auto, false)
+    }
+    pub fn run(
+        &self,
+        id: u64,
+        roots: Vec<PathBuf>,
+        home: PathBuf,
+        send: Sender<Update>,
+        mode: IndexMode,
+        force: bool,
+    ) {
         let cancelled = || send.is_closed() || !self.current(id);
-        let index = home.join("index.json");
+        let index = home.join(database::NAME);
         let cached = {
             let _guard = self.index.lock().unwrap_or_else(|e| e.into_inner());
             if cancelled() {
@@ -293,8 +301,9 @@ impl Scanner {
             }
             cache(&index)
         };
-        let missing = cached.is_none();
+        let missing = cached.is_none() || force;
         let mut cache = cached.unwrap_or_default();
+        let past = tag_index::dates(&index).unwrap_or_default();
         let mut tracks = Vec::with_capacity(cache.len());
         let overlapping = roots.len() > 1;
         let mut seen = HashSet::new();
@@ -352,7 +361,8 @@ impl Scanner {
                     .unwrap_or(0);
                 let (path, tags) = match cache.remove_entry(path) {
                     Some((path, (len, stamp, tags)))
-                        if stamp == modified
+                        if !force
+                            && stamp == modified
                             && modified != 0
                             && len == size
                             && tags.millis > 0
@@ -363,7 +373,11 @@ impl Scanner {
                     old => {
                         pending += 1;
                         let mut tags = fallback(path);
-                        tags.added = old.map_or(now, |(_, (_, _, t))| t.added);
+                        tags.added = old
+                            .map(|(_, (_, _, t))| t.added)
+                            .or_else(|| past.get(path).copied())
+                            .filter(|&t| t != 0)
+                            .unwrap_or(now);
                         (entry.into_path(), tags)
                     }
                 };
@@ -374,7 +388,9 @@ impl Scanner {
                     tags,
                     search: String::new(),
                 };
-                track.refresh_search();
+                if mode == IndexMode::Auto {
+                    track.refresh_search();
+                }
                 tracks.push(track);
             }
         }
@@ -390,13 +406,7 @@ impl Scanner {
             if cancelled() {
                 return false;
             }
-            files::save_file(&index, |file| {
-                let mut buffer = std::io::BufWriter::new(file);
-                serde_json::to_writer(&mut buffer, tracks)?;
-                std::io::Write::flush(&mut buffer)?;
-                Ok(())
-            })
-            .is_ok()
+            tag_index::publish(&index, tracks, force, cancelled).is_ok()
         };
         if pending == 0 {
             // Deletions change the index even when every remaining track hit.
@@ -667,12 +677,8 @@ mod tests {
         let cold = start.elapsed();
         assert_eq!((tracks.len(), pending, skipped), (5000, 5000, 0));
         drop(tracks);
-        // Legal JSON whitespace distinguishes an untouched index from a rewrite
-        // even on filesystems with coarse modification timestamps.
-        let index = temp.path().join("index.json");
-        let mut original = fs::read(&index)?;
-        original.push(b'\n');
-        fs::write(&index, &original)?;
+        let index = temp.path().join(database::NAME);
+        let original = fs::read(&index)?;
         let start = Instant::now();
         let (tracks, pending, skipped) = read(vec![root], temp.path());
         println!(
@@ -689,7 +695,7 @@ mod tests {
     fn removal_only_scans_update_the_index_and_empty_libraries_repair_it() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let home = temp.path();
-        let index = home.join("index.json");
+        let index = home.join(database::NAME);
         let first = home.join("a.wav");
         let second = home.join("b.wav");
         let rescan = || read(vec![home.to_owned()], home);
@@ -706,7 +712,7 @@ mod tests {
         fs::remove_file(second)?;
         assert!(rescan().0.is_empty());
         assert!(cache(&index).unwrap().is_empty());
-        fs::write(&index, b"{")?;
+        fs::remove_file(&index)?;
         assert_eq!(rescan().1, 0);
         assert!(cache(&index).unwrap().is_empty());
         Ok(())
@@ -736,7 +742,7 @@ mod tests {
                 assert!(!matches!(update, Update::Finished { .. }));
             }
         });
-        assert!(cache(&home.join("index.json")).unwrap().is_empty());
+        assert!(cache(&home.join(database::NAME)).unwrap().is_empty());
         Ok(())
     }
 
@@ -767,7 +773,10 @@ mod tests {
         let (items, n, _) = read(roots.clone(), temp.path());
         assert_eq!(n, 1);
         assert_eq!(items[0].tags.millis, 500);
-        fs::write(temp.path().join("index.json"), "{")?;
+        database::write(&temp.path().join(database::NAME), false, |tx| {
+            tx.execute("DELETE FROM metadata", [])?;
+            Ok(())
+        })?;
         fs::write(sub.join("艺术家 - Song.mp3"), b"broken")?;
         let (items, n, _) = read(roots, temp.path());
         assert_eq!((items.len(), n), (2, 2));

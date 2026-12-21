@@ -10,9 +10,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IndexMode {
+    Off,
+    #[default]
+    Demand,
+    Auto,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub index_mode: IndexMode,
     pub player_style: super::lyrics::PlayerStyle,
     pub desktop: super::lyrics::Desktop,
     pub pinned: bool,
@@ -37,6 +46,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            index_mode: IndexMode::Demand,
             player_style: Default::default(),
             desktop: Default::default(),
             pinned: true,
@@ -164,7 +174,7 @@ mod tests {
     #[test]
     fn touching_invalid_settings_is_refused() -> Result<()> {
         let tmp = tempfile::tempdir()?;
-        let file = tmp.path().join("settings.json");
+        let file = tmp.path().join("waveleaf.db");
         for data in [
             "{",
             r#"{"volume":101}"#,

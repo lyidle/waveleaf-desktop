@@ -1,8 +1,11 @@
+pub mod database;
 pub mod diagnostics;
 pub mod files;
 pub mod library;
 mod location;
 pub mod operations;
+pub(crate) mod profile;
+mod tag_index;
 mod writer;
 use crate::domain::config::Config;
 use crate::i18n::{Message, tf};
@@ -129,18 +132,22 @@ impl Store {
         ))
     }
     pub(crate) fn read_settings(root: &Path) -> Result<Option<Config>> {
-        let path = root.join("settings.json");
-        let Some(meta) = entry(&path)? else {
-            return Ok(None);
-        };
-        ensure!(
-            meta.is_file() && meta.len() < 16 * 1024 * 1024,
-            Message::new("设置文件过大，请先备份并检查设置")
-        );
-        let settings: Config = serde_json::from_slice(&fs::read(&path)?)
-            .with_context(|| Message::value("无法读取设置，原文件已保留 · {0}", path.display()))?;
-        settings.validate()?;
-        Ok(Some(settings))
+        let path = root.join(database::NAME);
+        profile::load(&path)
+            .with_context(|| Message::value("无法读取设置，原文件已保留 · {0}", path.display()))
+    }
+    pub(crate) fn save_moved(
+        &mut self,
+        cfg: &Config,
+        moves: &std::collections::HashMap<PathBuf, PathBuf>,
+    ) -> Result<()> {
+        if moves.is_empty() {
+            return self.save(cfg);
+        }
+        // End coalescing before the rename transaction. A queued playback
+        // update must never reinsert the old filename.
+        drop(self.writer.take());
+        profile::save(&self.root, cfg, moves, false)
     }
     pub fn save(&self, cfg: &Config) -> Result<()> {
         if let Some(writer) = &self.writer {
@@ -157,8 +164,15 @@ impl Store {
             return writer.enqueue(cfg);
         }
         let root = self.root.clone();
-        let writer = writer::Writer::start(cfg.clone(), failures.clone(), move |cfg| {
-            Self::write_settings(&root, cfg)
+        let mut previous = None;
+        let writer = writer::Writer::start(cfg.clone(), failures.clone(), move |cfg, full| {
+            if let Some(last) = previous.as_ref().filter(|_| !full) {
+                profile::playback(&root, cfg, last)?;
+            } else {
+                Self::write_settings(&root, cfg)?;
+            }
+            previous = Some(profile::Playback::new(cfg));
+            Ok(())
         })?;
         writer.enqueue(cfg)?;
         self.writer = Some(writer);
@@ -174,14 +188,7 @@ impl Store {
         Ok(())
     }
     fn write_settings(root: &Path, cfg: &Config) -> Result<()> {
-        cfg.validate()?;
-        let bytes = serde_json::to_vec(cfg)?;
-        ensure!(bytes.len() < 16 * 1024 * 1024, Message::new("设置项过多"));
-        files::save_file(&root.join("settings.json"), |file| {
-            use std::io::Write;
-            file.write_all(&bytes)?;
-            Ok(())
-        })
+        profile::save(root, cfg, &Default::default(), false)
     }
 }
 pub fn normal_path(path: &Path) -> Result<PathBuf> {

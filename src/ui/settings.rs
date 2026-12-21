@@ -1,4 +1,5 @@
 mod captions;
+mod storage;
 mod transfer;
 use super::*;
 use crate::domain::transfer::Part;
@@ -6,6 +7,7 @@ use crate::platform::login::{self, Login};
 use gpui_kit::base::A11yDisabledExt;
 use gpui_kit::component::{input::InputState, scroll::ScrollableElement};
 use std::path::{Path, PathBuf};
+pub(super) use storage::Space;
 
 fn profile_target(text: &str) -> Result<PathBuf> {
     let path = path_field::parse(text)?;
@@ -187,7 +189,7 @@ impl Center {
             w,
             cx,
             move |s, w, cx| {
-                if s.selection.working() || s.library.busy || s.setting_busy {
+                if s.selection.working() || s.library.busy || s.setting_busy || s.space.working {
                     s.problem("正在处理数据，请稍后重试");
                     return;
                 }
@@ -305,6 +307,7 @@ impl Center {
                     text(crate::i18n::user_error(&e), 12., i.red).control("error-profile")
                 }),
             )
+            .child(self.folders_panel(cx))
     }
 
     pub(super) fn device_options(&self, i: Ink, cx: &Cx) -> Div {

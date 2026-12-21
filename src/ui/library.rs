@@ -200,12 +200,24 @@ impl Library {
         } else {
             self.report = Default::default();
         }
-        let tracks = &self.tracks;
         self.visible = self.unfiltered(c);
+        let tracks = &mut self.tracks;
         if !self.query.is_empty() {
             let terms = self.query.split_whitespace().collect::<Vec<_>>();
-            self.visible
-                .retain(|&idx| terms.iter().all(|term| tracks[idx].search.contains(term)));
+            self.visible.retain(|&idx| {
+                let track = &mut tracks[idx];
+                let direct;
+                let haystack = if c.index_mode == crate::domain::config::IndexMode::Off {
+                    direct = track.search_text();
+                    &direct
+                } else {
+                    if track.search.is_empty() {
+                        track.refresh_search()
+                    }
+                    &track.search
+                };
+                terms.iter().all(|term| haystack.contains(term))
+            });
         }
         self.order(c);
         self.recount_invalid();
@@ -254,7 +266,20 @@ pub(super) fn folder_name(path: &Path) -> String {
 
 impl Center {
     pub(super) fn scan(&mut self, cx: &mut Cx) {
-        if self.selection.working() {
+        self.scan_tags(false, cx);
+    }
+    pub(super) fn cancel_scan(&mut self, cx: &mut Cx) {
+        self.library.scanner.begin();
+        self.library.scan.take();
+        self.library.busy = false;
+        self.library.progress = (0, 0);
+        self.library.rebuild_collections();
+        self.library.load_rule(&self.c);
+        self.library.filter(&self.c, false);
+        cx.notify()
+    }
+    pub(super) fn scan_tags(&mut self, force: bool, cx: &mut Cx) {
+        if self.selection.working() || self.space.working {
             return;
         }
         self.selection.reset();
@@ -269,7 +294,8 @@ impl Center {
         let (tx, rx) = async_channel::bounded(4);
         let scanner = self.library.scanner.clone();
         let id = scanner.begin();
-        std::thread::spawn(move || scanner.scan(id, roots, home, tx));
+        let mode = self.c.index_mode;
+        std::thread::spawn(move || scanner.run(id, roots, home, tx, mode, force));
         self.library.scan = Some(cx.spawn(async move |view, cx| {
             while let Ok(update) = rx.recv().await {
                 let Ok(true) = view.update(cx, |s, cx| {
@@ -349,6 +375,9 @@ impl Center {
                     self.library.rebuild_collections();
                     self.library.load_rule(&self.c);
                     self.library.filter(&self.c, false);
+                }
+                if self.page == Page::Storage && self.storage_tab == 2 {
+                    self.load_diagnostics(cx);
                 }
                 if !cached {
                     self.failed(

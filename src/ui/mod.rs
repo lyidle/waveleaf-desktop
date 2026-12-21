@@ -35,6 +35,7 @@ enum Page {
 mod failure;
 mod message;
 use message::Message;
+mod capacity;
 pub mod font;
 pub(crate) mod path_field;
 pub(crate) mod picker;
@@ -79,6 +80,7 @@ struct Center {
     regions: regions::Regions,
     art: Artwork,
     page: Page,
+    space: settings::Space,
     storage_tab: usize,
     log_rows: Option<Result<Vec<String>>>,
     log_read: Option<Task<()>>,
@@ -240,6 +242,7 @@ impl Center {
             desk: Default::default(),
             art: Artwork::new(),
             page: Page::Library,
+            space: Default::default(),
             storage_tab: 0,
             log_rows: None,
             log_read: None,
@@ -540,7 +543,7 @@ mod tests {
         let (db, cfg) = Store::open(tmp.path().to_owned()).unwrap();
         // A directory at the file destination prevents the atomic rename on
         // both Windows and macOS without changing permissions or user files.
-        let obstacle = db.root.join("settings.json");
+        let obstacle = db.root.join("waveleaf.db");
         std::fs::create_dir(&obstacle).unwrap();
         cx.update(gpui_kit::init);
         let mut subject = None;

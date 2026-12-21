@@ -43,11 +43,11 @@ impl Period {
     }
 }
 
-#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-struct TrackTime {
-    total: Totals,
-    days: BTreeMap<i32, Totals>,
+pub(crate) struct TrackTime {
+    pub(crate) total: Totals,
+    pub(crate) days: BTreeMap<i32, Totals>,
 }
 impl TrackTime {
     fn get(&self, range: Option<std::ops::RangeInclusive<i32>>) -> Totals {
@@ -64,9 +64,9 @@ impl TrackTime {
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Listening {
-    tracks: BTreeMap<PathBuf, TrackTime>,
-    hours: [u64; 24],
-    daily: BTreeMap<i32, [u64; 24]>,
+    pub(crate) tracks: BTreeMap<PathBuf, TrackTime>,
+    pub(crate) hours: [u64; 24],
+    pub(crate) daily: BTreeMap<i32, [u64; 24]>,
 }
 
 #[derive(Default)]

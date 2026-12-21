@@ -301,7 +301,7 @@ impl Center {
             }
             // The filesystem has already changed. Keep reference updates in
             // memory even if saving needs to be retried on the next commit.
-            let saved = self.db.save(&next);
+            let saved = self.db.save_moved(&next, moved);
             self.c = next;
             self.scan(cx);
             if let Err(error) = saved {

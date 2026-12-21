@@ -59,7 +59,7 @@ impl Location {
                     .all(|previous| !next.starts_with(previous) && !previous.starts_with(&next))
                     && next.is_dir()
                     && normal_path(&next)? == next
-                    && entry(&next.join("settings.json"))?.is_some_and(|m| m.is_file()),
+                    && entry(&next.join(database::NAME))?.is_some_and(|m| m.is_file()),
                 tr("数据目录无效")
             );
             folder = next;
@@ -147,17 +147,24 @@ impl Store {
         self.flush()?;
         let (next, _) = Self::open(folder.to_owned())?;
         ensure!(
-            next.root == folder && !next.root.join("settings.json").try_exists()?,
+            next.root == folder && !next.root.join(database::NAME).try_exists()?,
             tr("数据目录无效")
         );
-        next.save(cfg)?;
-        let index = self.root.join("index.json");
-        if fs::symlink_metadata(&index).is_ok_and(|m| m.is_file()) {
-            files::save_file(&next.root.join("index.json"), |file| {
-                std::io::copy(&mut fs::File::open(index)?, file)?;
-                Ok(())
-            })?;
+        // Use a consistent SQLite snapshot, even if a tag scan is finishing.
+        if let Some(source) = database::open(&self.root.join(database::NAME))? {
+            let to = next.root.join(database::NAME);
+            let file = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
+            let mut copy = rusqlite::Connection::open(&file)?;
+            rusqlite::backup::Backup::new(&source, &mut copy)?.run_to_completion(
+                512,
+                std::time::Duration::from_millis(5),
+                None,
+            )?;
+            drop(copy);
+            file.persist_noclobber(&to)?;
         }
+        next.save(cfg)?;
+        ensure!(database::check(&next.root)?, tr("数据目录无效"));
         crate::installer::copy_data_owner(&self.root, &next.root)?;
         finish(&next.root)?;
         Ok(next)
@@ -212,7 +219,7 @@ mod tests {
         let (mut db, mut cfg) = Store::open(location.resolve()?)?;
         cfg.volume = 21;
         db.save(&cfg)?;
-        let source = fs::read(anchor.join("settings.json"))?;
+        let source = fs::read(anchor.join(database::NAME))?;
         let first = parent.join("first");
         let second = parent.join("second");
         let nested = program.join("unsafe");
@@ -224,7 +231,7 @@ mod tests {
         db.relocate_from(&cfg, &first, &location)?;
         cfg.volume = 31;
         db.relocate_from(&cfg, &second, &location)?;
-        assert_eq!(fs::read(anchor.join("settings.json"))?, source);
+        assert_eq!(fs::read(anchor.join(database::NAME))?, source);
         assert!(!first.join(LOCATION).exists());
         drop(db);
         assert_eq!(location.resolve()?, second);
@@ -272,9 +279,9 @@ mod tests {
         assert_eq!(fs::read_dir(&dest)?.count(), 0);
         let unknown = parent.join("Waveleaf Data");
         fs::create_dir(&unknown)?;
-        fs::write(unknown.join("settings.json"), b"foreign")?;
+        fs::write(unknown.join(database::NAME), b"foreign")?;
         assert!(Location::select(&parent).is_err());
-        assert_eq!(fs::read(unknown.join("settings.json"))?, b"foreign");
+        assert_eq!(fs::read(unknown.join(database::NAME))?, b"foreign");
         assert!(!unknown.join("waveleaf.lock").exists());
         Ok(())
     }
@@ -285,16 +292,16 @@ mod tests {
         let (db, mut c) = Store::open(temp.path().join("original"))?;
         c.volume = 37;
         db.save(&c)?;
-        fs::write(db.root.join("index.json"), b"[]")?;
+
         fs::write(db.root.join("music.mp3"), b"private")?;
         let target = normal_path(temp.path())?.join("new");
         fs::create_dir(&target)?;
         let db2 = db.copy_profile(&c, &target, |dest| point_to(&db.root, dest))?;
         let location = Location::standalone(db.root.clone());
         assert_eq!(location.resolve()?, target);
-        assert!(db.root.join("settings.json").is_file());
+        assert!(db.root.join(database::NAME).is_file());
         assert!(!target.join("music.mp3").exists());
-        assert!(target.join("index.json").is_file());
+        assert!(database::check(&target)?);
         assert!(Store::open(target.clone()).is_err());
         drop(db2);
         assert!(db.copy_profile(&c, &target, |_| Ok(())).is_err());

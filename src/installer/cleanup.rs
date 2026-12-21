@@ -10,7 +10,7 @@ mod tests;
 const OWNER: &str = ".waveleaf-owner.json";
 const POINTER: &str = ".waveleaf-location.json";
 const LOCK: &str = "waveleaf.lock";
-const SETTINGS: &str = "settings.json";
+const SETTINGS: &str = storage::database::NAME;
 const UNKNOWN: &str = "无法确认数据归属，请取消勾选应用数据或检查所选目录";
 const CHANGED: &str = "数据位置或文件已改变，请重新打开向导";
 
@@ -158,7 +158,7 @@ pub(super) fn initialize(spec: &Install) -> Result<Initialized> {
     if !created_dir {
         // A previous opt-in reset can leave notes, music or unrelated files.
         // Reject collisions with our files without opening any user libraries.
-        for name in [SETTINGS, LOCK, POINTER, "portable.flag", "index.json"] {
+        for name in [SETTINGS, LOCK, POINTER, "portable.flag"] {
             ensure!(
                 files::regular(&root.join(name))?.is_none(),
                 tr("数据目录已有其他内容，请选择空目录或本次安装的数据目录")
@@ -204,20 +204,11 @@ impl KnownFile {
 }
 
 fn preferences(path: &Path, exe: &Path) -> Result<Option<Preferences>> {
-    let Some(meta) = files::regular(path)? else {
+    let Some(cfg) = storage::profile::load(path).context(tr(UNKNOWN))? else {
         return Ok(None);
     };
-    ensure!(meta.len() < 16 * 1024 * 1024, tr(UNKNOWN));
-    let bytes = fs::read(path)?;
-    let cfg: Preferences = serde_json::from_slice(&bytes).context(tr(UNKNOWN))?;
-    cfg.validate()?;
-    let raw: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(&bytes)?;
-    // Config defaults alone must not turn an unrelated {} into app settings.
-    let shape = serde_json::to_value(&cfg)?;
     ensure!(
-        shape
-            .as_object()
-            .is_some_and(|obj| obj.len() == raw.len() && obj.keys().all(|k| raw.contains_key(k))),
+        storage::database::check(path.parent().context(tr(UNKNOWN))?)?,
         tr(UNKNOWN)
     );
     let id = crate::platform::login::identity(exe);
@@ -226,21 +217,6 @@ fn preferences(path: &Path, exe: &Path) -> Result<Option<Preferences>> {
         tr(UNKNOWN)
     );
     Ok(Some(cfg))
-}
-
-fn extra_files(root: &Path, files: &mut Vec<KnownFile>) -> Result<()> {
-    let path = root.join("index.json");
-    if let Some(meta) = files::regular(&path)? {
-        ensure!(meta.len() <= 64 * 1024 * 1024, tr(UNKNOWN));
-        let tracks: Vec<storage::library::Track> =
-            serde_json::from_slice(&fs::read(&path)?).context(tr(UNKNOWN))?;
-        ensure!(
-            tracks.iter().all(|track| track.path.is_absolute()),
-            tr(UNKNOWN)
-        );
-        files.push(KnownFile::snapshot(path)?);
-    }
-    Ok(())
 }
 
 pub(super) struct Plan {
@@ -281,9 +257,7 @@ impl Plan {
             }
             let path = root.join(SETTINGS);
             let cfg = preferences(&path, &exe)?;
-            if selection.data {
-                extra_files(root, &mut files)?;
-            }
+
             if let Some(mut cfg) = cfg {
                 let prior = KnownFile::snapshot(path)?;
                 if selection.data {
@@ -330,17 +304,19 @@ impl Plan {
             }
         }
         // Recheck the whole set before touching the first file. In particular
-        // a modified index must not leave a moved profile without its pointer.
+        // a changed database must not leave a moved profile without its pointer.
         for file in &self.files {
             file.verify()?;
         }
         if let Some((prior, cfg)) = &self.settings {
             prior.verify()?;
             Owner::new(spec, &self.locations.active)?.check()?;
-            storage::files::save_file(&prior.path, |file| {
-                serde_json::to_writer_pretty(file, cfg)?;
-                Ok(())
-            })?;
+            storage::profile::save(
+                &self.locations.active,
+                cfg,
+                &Default::default(),
+                self.selection.data,
+            )?;
         }
         if !self.selection.data {
             return Ok(());

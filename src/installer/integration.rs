@@ -26,7 +26,7 @@ impl Choices {
         if self.login == Login::Off
             && self.language.unwrap_or_default() == Language::System
             && self.music.is_none()
-            && storage::entry(&data.join("settings.json"))?.is_none()
+            && storage::entry(&data.join("waveleaf.db"))?.is_none()
         {
             return Ok(());
         }
@@ -99,18 +99,9 @@ pub(super) fn installed_login(data: &Path, exe: &Path) -> Login {
 // Use the installed preference when removing the app. An unreadable or
 // missing profile should never block uninstallation or be overwritten.
 pub(super) fn installed_language(spec: &Install) -> Option<Language> {
-    #[derive(Deserialize)]
-    struct Preference {
-        language: Language,
-    }
-    let path = spec.data_dir().ok()?.join("settings.json");
-    let info = fs::symlink_metadata(&path).ok()?;
-    if !info.is_file() || info.len() >= 16 * 1024 * 1024 {
-        return None;
-    }
     Some(
-        serde_json::from_slice::<Preference>(&fs::read(path).ok()?)
-            .ok()?
+        storage::Store::read_settings(&spec.data_dir().ok()?)
+            .ok()??
             .language,
     )
 }
@@ -171,7 +162,7 @@ mod tests {
             login: Login::Priority,
             ..Default::default()
         };
-        let path = spec.data_dir()?.join("settings.json");
+        let path = spec.data_dir()?.join("waveleaf.db");
         assert!(
             prefs
                 .save_with(&spec, |_, _, _| anyhow::bail!("registration failed"))
@@ -203,7 +194,7 @@ mod tests {
         cfg.set_login(&executable(&tmp.path().join("other")), Login::Normal);
         cfg.language = Language::English;
         store.save(&cfg)?;
-        let file = store.root.join("settings.json");
+        let file = store.root.join("waveleaf.db");
         let before = fs::read(&file)?;
         drop(store);
         Choices::default().save_with(&spec, |_, _, _| unreachable!())?;

@@ -56,12 +56,9 @@ public static class WaveleafProbe {
 }
 
 function Read-WaveleafSettings([string]$File) {
-    $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
-    $stream = [IO.File]::Open($File,'Open','Read',$share)
-    try {
-        $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8)
-        try { $reader.ReadToEnd() | ConvertFrom-Json -AsHashtable } finally { $reader.Dispose() }
-    } finally { $stream.Dispose() }
+    $json = node --disable-warning=ExperimentalWarning "$root/scripts/lib/fixture.mjs" read $File
+    if ($LASTEXITCODE) { throw 'Cannot read the isolated Waveleaf database' }
+    $json | ConvertFrom-Json -AsHashtable
 }
 
 $base = if ($PreparePreview) { Join-Path $root 'local' } else { Join-Path $root 'target' }
@@ -74,8 +71,7 @@ $dir = Join-Path $base $name
 if (Test-Path -LiteralPath $dir) { throw "Destination already exists $dir" }
 $null = New-Item -ItemType Directory -Path $dir
 $exe = Join-Path $dir 'Waveleaf.exe'
-$settings = Join-Path $dir 'data/settings.json'
-$index = Join-Path $dir 'data/index.json'
+$settings = Join-Path $dir 'data/waveleaf.db'
 $process = $null
 try {
     $zip = [IO.Compression.ZipFile]::OpenRead("$root/dist/Waveleaf-Windows-$Arch-Portable.zip")
@@ -89,21 +85,24 @@ try {
     $expected = "$root/target/$(Get-WaveleafWindowsTarget $Arch)/package/waveleaf.exe"
     if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $expected).Hash -or
         [IO.File]::ReadAllText("$dir/data/portable.flag") -cne '1') { throw 'Invalid portable payload' }
-    if (!$PreparePreview) { [IO.File]::WriteAllText($settings,'{"volume":0,"minimize_to_tray":false}') }
+    if (!$PreparePreview) {
+        node --disable-warning=ExperimentalWarning "$root/scripts/lib/fixture.mjs" create $settings
+        if ($LASTEXITCODE) { throw 'Cannot create a muted profile' }
+    }
     $arg = '"' + ($folder.FullName -replace '(\\+)$', '$1$1') + '"'
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $exe -WorkingDirectory $dir -PassThru -ArgumentList $arg -WindowStyle Hidden -Environment @{
         WAVELEAF_NO_ACTIVATE='1'
         WAVELEAF_DATA=$null
     }
-    while (!(Test-Path -LiteralPath $index)) {
+    while (!(Test-Path -LiteralPath $settings) -or !(Read-WaveleafSettings $settings).tracks.Count) {
         if ($process.WaitForExit(80) -or $timer.Elapsed.TotalSeconds -gt 180) { throw 'No index created' }
     }
     $elapsed = $timer.ElapsedMilliseconds
     $window = [WaveleafProbe]::Player($process)
     if (!$window) { throw 'Missing player window' }
-    $tracks = [IO.File]::ReadAllText($index) | ConvertFrom-Json -AsHashtable
     $cfg = Read-WaveleafSettings $settings
+    $tracks = $cfg.tracks
     if ($cfg.roots.Count -ne 1 -or $cfg.recent.Count -ne 0 -or !$tracks.Count) { throw 'Unexpected profile' }
     Write-Output "Windows $Arch portable opened and scanned $($tracks.Count) tracks in $elapsed ms."
     if (!$PreparePreview) {

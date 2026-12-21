@@ -108,10 +108,12 @@ pub fn snapshot(root: &Path) -> Result<String> {
 }
 pub fn export(root: &Path, dest: &Path) -> Result<()> {
     ensure!(
-        dest.parent()
-            .context(tr("请选择文件位置"))?
-            .canonicalize()?
-            != directory(root)?.canonicalize()?
+        dest != root.join(super::database::NAME)
+            && dest
+                .parent()
+                .context(tr("请选择文件位置"))?
+                .canonicalize()?
+                != directory(root)?.canonicalize()?
             && !dest.is_symlink(),
         tr("请选择日志目录以外的位置")
     );

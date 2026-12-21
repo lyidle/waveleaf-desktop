@@ -39,7 +39,7 @@ impl Writer {
     pub fn start(
         mut current: Config,
         failures: async_channel::Sender<()>,
-        mut write: impl FnMut(&Config) -> Result<()> + Send + 'static,
+        mut write: impl FnMut(&Config, bool) -> Result<()> + Send + 'static,
     ) -> Result<Self> {
         let slot = Arc::new(Mutex::new(Slot::default()));
         let queue = slot.clone();
@@ -64,7 +64,7 @@ impl Writer {
                     }
                     match command {
                         Command::Playback => {
-                            let result = write(&current);
+                            let result = write(&current, false);
                             dirty = result.is_err();
                             if let Err(error) = result {
                                 let mut state = queue.lock().unwrap();
@@ -79,7 +79,7 @@ impl Writer {
                             // A full commit supersedes pending playback. A failed
                             // commit must never become the base for future saves.
                             let result = if dirty || next.is_some() {
-                                write(next.as_deref().unwrap_or(&current))
+                                write(next.as_deref().unwrap_or(&current), next.is_some())
                             } else {
                                 Ok(())
                             };
@@ -94,7 +94,7 @@ impl Writer {
                         }
                         Command::Stop => {
                             if dirty {
-                                let _ = write(&current);
+                                let _ = write(&current, false);
                             }
                             break;
                         }
@@ -164,7 +164,7 @@ mod tests {
         let (release, gate) = mpsc::channel();
         let (failures, errors) = async_channel::bounded(1);
         let mut cfg = Config::default();
-        let writer = Writer::start(cfg.clone(), failures, move |c| {
+        let writer = Writer::start(cfg.clone(), failures, move |c, _| {
             record.send(c.volume)?;
             if c.volume == 0 {
                 gate.recv_timeout(Duration::from_secs(5))?;
