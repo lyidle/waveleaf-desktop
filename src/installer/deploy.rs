@@ -318,12 +318,14 @@ mod tests {
     #[ignore = "requires the Windows release executable"]
     fn measure_release_install() -> Result<()> {
         let target = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target");
+        // The test executable embeds its own architecture's uninstall launcher.
+        // Never count its bytes towards a different architecture's installation.
         let cpu = match std::env::consts::ARCH {
             "x86" => "i686",
             other => other,
         };
         let exe = target.join(format!("{cpu}-pc-windows-msvc/package/waveleaf.exe"));
-        ensure!(exe.try_exists()?, "请先构建 Windows 发布版");
+        ensure!(exe.try_exists()?, "请先构建 Windows {cpu} 发布版");
         let tmp = tempfile::tempdir_in(target)?;
         let parent = storage::normal_path(tmp.path())?;
         let folder = parent.join("Waveleaf");
@@ -343,7 +345,7 @@ mod tests {
             executable(&folder).metadata()?.len() + uninstaller(&folder).metadata()?.len();
         let metadata = folder.join(RECEIPT).metadata()?.len();
         println!(
-            "install · binary {installed} B + receipt {metadata} B = {} B · {:.3} MiB",
+            "install {cpu} · binary {installed} B + receipt {metadata} B = {} B · {:.3} MiB",
             installed + metadata,
             (installed + metadata) as f64 / 1048576.
         );
