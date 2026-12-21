@@ -1,48 +1,41 @@
 use super::*;
 use crate::i18n::Language;
-use gpui_kit::component::{
-    Sizable,
-    button::{Button, ButtonCustomVariant, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
-    scroll::ScrollableElement,
-    tooltip::Tooltip,
-};
+use crate::ui::popup::MenuHint as _;
+use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
 
 impl Center {
     fn language_menu(&self, cx: &Cx) -> impl IntoElement + use<> {
-        let target = cx.weak_entity();
-        let selected = self.c.language;
         let i = self.i;
-        Button::new("language")
-            .custom(
-                ButtonCustomVariant::new(cx)
-                    .foreground(rgb(i.sub).into())
-                    .hover_foreground(rgb(i.accent).into()),
-            )
-            .small()
-            .compact()
-            .cursor_pointer()
-            .accessibility_label(tr("界面语言"))
-            .tooltip(tr("界面语言"))
-            .child(row().h(px(28.)).w(px(24.)).justify_center().child(glyph(
-                "languages",
-                16.,
-                i.sub,
-            )))
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
-                menu = menu.min_w(px(155.)).max_h(px(280.)).scrollable(true);
-                for lang in Language::ALL {
-                    let weak = target.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(lang.label())
-                            .checked(lang == selected)
-                            .on_click(move |_, w, cx| {
-                                let _ = weak.update(cx, |s, cx| s.select_language(lang, w, cx));
-                            }),
-                    );
-                }
-                menu
-            })
+        icon_button(
+            "language",
+            "languages",
+            16.,
+            tr("界面语言"),
+            i.sub,
+            i.accent,
+        )
+        .size(px(28.))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(|s, e: &ClickEvent, w, cx| {
+            let items = Language::ALL
+                .into_iter()
+                .enumerate()
+                .map(|(k, lang)| {
+                    let weak = cx.weak_entity();
+                    popup::Item::new(
+                        format!("language-{k}"),
+                        "languages",
+                        lang.label(),
+                        move |w, cx| {
+                            let _ = weak.update(cx, |s, cx| s.select_language(lang, w, cx));
+                        },
+                    )
+                    .checked(lang == s.c.language)
+                })
+                .collect();
+            popup::open(e.position(), items, s.i.menu(), w, cx);
+        }))
     }
     pub(super) fn select_language(&mut self, lang: Language, w: &mut Window, cx: &mut Cx) {
         if self.c.language == lang {
@@ -51,20 +44,83 @@ impl Center {
         let mut next = self.c.clone();
         next.language = lang;
         if self.commit(next) {
-            lang.activate();
-            tray::translate(cx);
-            component::set_locale(i18n::tag());
-            w.set_window_title(tr(NAME));
-            self.library.input.update(cx, |v, cx| {
-                v.set_placeholder(tr("搜索歌曲、歌手、专辑"), w, cx)
-            });
-            self.studio.translate(w, cx);
-            self.notice = None;
+            self.translate(w, cx);
         }
         cx.notify();
     }
+    pub(super) fn translate(&self, w: &mut Window, cx: &mut Cx) {
+        self.c.language.activate();
+        tray::translate(cx);
+        component::set_locale(i18n::tag());
+        w.set_window_title(tr(NAME));
+        self.library.input.update(cx, |v, cx| {
+            v.set_placeholder(tr("搜索歌曲、艺术家、专辑"), w, cx)
+        });
+        self.studio.translate(w, cx);
+    }
     pub(super) fn title_bar(&self, cx: &Cx) -> TitleBar {
         let i = self.i;
+        if self.regions.expansion > 0.
+            && let Some(track) = self.now()
+        {
+            let tags = &track.tags;
+            let name = if tags.artist.is_empty() {
+                tags.title.clone()
+            } else {
+                format!("{}   ·   {}", tags.title, tags.artist)
+            };
+            let mut bar = TitleBar::new()
+                .bg(transparent_black())
+                .border_color(transparent_black())
+                .text_color(rgb(0xffffff));
+            if cfg!(target_os = "macos") {
+                bar = bar.window_controls(false).pl(px(82.));
+            }
+            let head = row()
+                .relative()
+                .w_full()
+                .gap(px(6.))
+                .pr(px(10.))
+                .child(
+                    icon_button(
+                        "collapse-track",
+                        "chevron-down",
+                        20.,
+                        tr("收起播放详情"),
+                        0xffffff,
+                        0xc4ceff,
+                    )
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_detail(w, cx))),
+                )
+                .child(grow())
+                .child(
+                    title(name, 14., 0xffffff)
+                        .opacity(0.90)
+                        .text_center()
+                        .max_w(relative(0.65))
+                        .min_w_0()
+                        .truncate()
+                        .relative()
+                        .left(px(if cfg!(target_os = "macos") { -42. } else { 51. })),
+                )
+                .child(grow())
+                .child(
+                    icon_button(
+                        "detail-fullscreen",
+                        "maximize-2",
+                        15.,
+                        tr("切换全屏"),
+                        0xffffff,
+                        0xc4ceff,
+                    )
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|_, _, w, _| w.toggle_fullscreen())),
+                );
+            return bar.child(head);
+        }
         let mut bar = TitleBar::new()
             .bg(rgb(i.card))
             .border_color(rgb(i.border))
@@ -98,12 +154,16 @@ impl Center {
                 tr("切换到深色")
             },
             i.sub,
-            i.tint,
+            i.accent,
         )
         .size(px(28.))
         .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(move |s, _, w, cx| s.select_mode(if dark { 1 } else { 2 }, w, cx)));
+        .on_click(cx.listener(|s, e: &ClickEvent, w, cx| {
+            let before = s.i;
+            s.select_mode(if s.i.dark { 1 } else { 2 }, w, cx);
+            s.begin_reveal(before, e.position(), w, cx);
+        }));
         let settings = icon_button(
             "settings",
             "settings",
@@ -114,7 +174,7 @@ impl Center {
             } else {
                 i.accent
             },
-            i.tint,
+            i.accent,
         )
         .size(px(28.))
         .occlude()
@@ -143,22 +203,33 @@ impl Center {
     pub(super) fn library_body(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
         let width = f32::from(w.viewport_size().width);
         let compact = width < 1110.;
+        let rail = if i18n::tag() == "ja" {
+            206.
+        } else if compact {
+            176.
+        } else {
+            195.
+        };
         let body = row()
             .size_full()
             .items_stretch()
-            .child(self.nav(cx, compact));
-        if self.library.tracks.is_empty() {
+            .child(self.nav(cx, compact, rail));
+        if self.library.scope == Scope::Stats {
+            body.child(self.stats(cx))
+        } else if self.library.tracks.is_empty() {
             body.child(self.empty_library(cx))
         } else {
-            body.child(self.browser(width - if compact { 164. } else { 195. }, cx))
+            body.child(self.browser(width - rail, cx))
         }
     }
 
-    fn nav(&self, cx: &mut Cx, compact: bool) -> Div {
+    fn nav(&self, cx: &mut Cx, compact: bool, rail: f32) -> Div {
         let i = self.i;
         let bg = blend(i.card, i.bg, 65);
         let mut panel = col()
-            .w(px(if compact { 164. } else { 195. }))
+            .id("navigation-tree")
+            .overflow_y_scrollbar()
+            .w(px(rail))
             .flex_shrink_0()
             .h_full()
             .bg(rgb(bg))
@@ -170,12 +241,7 @@ impl Center {
             .gap(px(5.))
             .child(text(tr("音乐库"), 13., i.sub).px(px(12.)).mb(px(7.)));
         for (index, (scope, caption, icon, count)) in [
-            (
-                Scope::All,
-                tr("全部歌曲"),
-                "music-2",
-                self.library.tracks.len(),
-            ),
+            (Scope::All, tr("全部歌曲"), "music-2", self.library.total),
             (
                 Scope::Favorites,
                 tr("我的收藏"),
@@ -183,11 +249,24 @@ impl Center {
                 self.library.favorite_count,
             ),
             (Scope::Recent, tr("最近播放"), "clock", 0),
+            (
+                Scope::Artists,
+                tr("艺术家"),
+                "user-round",
+                self.library.artists.len(),
+            ),
+            (
+                Scope::Albums,
+                tr("专辑"),
+                "disc-3",
+                self.library.albums.len(),
+            ),
+            (Scope::Stats, tr("统计"), "chart-column", 0),
         ]
         .into_iter()
         .enumerate()
         {
-            let selected = self.library.scope == scope && self.page == Page::Library;
+            let selected = self.library.scope.parent() == scope && self.page == Page::Library;
             let fg = if selected { i.accent } else { i.ink };
             let mut item = clickable(
                 format!("nav-{index}"),
@@ -198,7 +277,7 @@ impl Center {
                     blend(bg, i.accent, 6)
                 },
             )
-            .h(px(42.))
+            .h(px(if compact { 37. } else { 41. }))
             .flex_shrink_0()
             .gap(px(10.))
             .px(px(12.))
@@ -224,17 +303,12 @@ impl Center {
                     .child(text(tr("文件夹"), 13., i.sub))
                     .child(grow())
                     .child(
-                        icon_button("add-root", "plus", 16., tr("添加文件夹"), i.sub, i.tint)
+                        icon_button("add-root", "plus", 16., tr("添加文件夹"), i.sub, i.accent)
                             .size(px(26.))
                             .on_click(cx.listener(|s, _, w, cx| s.pick_folder(w, cx))),
                     ),
             );
-        let mut folders = col()
-            .id("folders")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .gap(px(4.));
+        let mut folders = col().id("folders").flex_shrink_0().gap(px(4.));
         for (index, root) in self.c.roots.iter().enumerate() {
             let selected = self.library.scope == Scope::Folder(index) && self.page == Page::Library;
             let label = library::folder_name(root);
@@ -247,7 +321,7 @@ impl Center {
                 13.,
                 tr("移除文件夹"),
                 i.sub,
-                blend(bg, i.accent, 13),
+                i.red,
             )
             .size(px(23.))
             .invisible()
@@ -279,29 +353,17 @@ impl Center {
                 ))
                 .child(text(label, 14., fg).flex_1().min_w_0().truncate())
                 .child(remove)
-                .tooltip(move |w, cx| Tooltip::new(dir.clone()).build(w, cx))
+                .menu_hint(move |w, cx| Tooltip::new(dir.clone()).build(w, cx))
                 .on_click(
                     cx.listener(move |s, _, w, cx| s.select_scope(Scope::Folder(index), w, cx)),
                 ),
             );
         }
-        if self.c.roots.is_empty() {
-            folders = folders.child(
-                action(
-                    "empty-add",
-                    tr("添加文件夹"),
-                    "folder-plus",
-                    i.accent,
-                    i.ink,
-                )
-                .h(px(37.))
-                .justify_start()
-                .pl(px(12.))
-                .text_size(px(14.))
-                .on_click(cx.listener(|s, _, w, cx| s.pick_folder(w, cx))),
-            );
-        }
-        panel.child(folders)
+        panel = panel.child(folders);
+        div()
+            .h_full()
+            .flex_shrink_0()
+            .child(panel.child(self.playlists(bg, cx)))
     }
     fn about(&self, cx: &mut Cx) -> Div {
         let i = self.i;
@@ -388,13 +450,15 @@ impl Center {
             )
             .child(
                 button("export-notices", tr("导出全部"), "file-text", i, false).on_click(
-                    cx.listener(|s, _, _, cx| {
-                        match crate::platform::notices::export() {
-                            Ok(true) => s.report(Ok(()), tr("许可已导出")),
-                            Ok(false) => return,
-                            Err(e) => s.report(Err(e), ""),
-                        }
-                        cx.notify();
+                    cx.listener(|_, _, w, cx| {
+                        crate::ui::picker::Picker::save(
+                            tr("导出全部许可"),
+                            "Waveleaf-LICENSES.txt",
+                        )
+                        .pick(w, cx, |s, file, _, cx| {
+                            s.report(crate::platform::notices::export(&file), tr("许可已导出"));
+                            cx.notify();
+                        });
                     }),
                 ),
             ),
@@ -450,7 +514,7 @@ impl Center {
                     .line_height(px(20.)),
             )
             .child(
-                icon_button("dismiss", "x", 15., tr("关闭提示"), color, i.card).on_click(
+                icon_button("dismiss", "x", 15., tr("关闭提示"), color, i.ink).on_click(
                     cx.listener(|s, _, _, cx| {
                         s.notice = None;
                         cx.notify();
@@ -459,14 +523,18 @@ impl Center {
             )
     }
     fn keyboard(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) {
-        if w.has_active_dialog(cx) {
+        if w.has_active_dialog(cx) || popup::active(w, cx) {
             return;
         }
         let key = e.keystroke.key.as_str();
-        let mods = e.keystroke.modifiers;
         let search = self.library.input.focus_handle(cx);
         if key == "escape" {
-            if self.detail.open {
+            if self.bar.dismiss() {
+                cx.notify();
+            } else if self.selection.active {
+                self.selection.reset();
+                cx.notify();
+            } else if self.detail.open {
                 self.toggle_detail(w, cx);
             } else if self.studio.editing.is_some() {
                 self.load_look(w, cx);
@@ -478,21 +546,6 @@ impl Center {
             } else {
                 self.notice = None;
                 cx.notify();
-            }
-        } else if key == "f" && (mods.control || mods.platform) && self.page == Page::Library {
-            self.detail = Default::default();
-            search.focus(w, cx);
-            cx.notify();
-        } else if self.page == Page::Library
-            && !search.is_focused(w)
-            && !mods.control
-            && !mods.platform
-            && !mods.alt
-        {
-            match key {
-                "space" if !e.is_held => self.toggle_play(cx),
-                "left" | "right" if !e.is_held => self.skip(key == "left", false, cx),
-                _ => return,
             }
         } else {
             return;
@@ -530,11 +583,19 @@ impl Render for Center {
                         .cached(StyleRefinement::default().size_full()),
                 );
             }
-            Page::General | Page::Appearance | Page::About => {
+            Page::General
+            | Page::Appearance
+            | Page::Keys
+            | Page::Desktop
+            | Page::Storage
+            | Page::About => {
                 body = body.child(self.settings_nav(compact, cx));
                 let content = match self.page {
                     Page::General => self.general(cx),
+                    Page::Storage => self.storage_settings(cx),
                     Page::Appearance => self.appearance(cx),
+                    Page::Keys => self.keys_page(cx),
+                    Page::Desktop => self.desktop_settings(w, cx),
                     _ => self.about(cx),
                 };
                 body = body.child(
@@ -554,7 +615,7 @@ impl Render for Center {
         } else {
             self.page as u8
         };
-        let body = self.page_motion.apply(page, body, w);
+        let body = self.page_motion.apply(page, body, w, cx);
         let mut root = col()
             .id("waveleaf")
             .size_full()
@@ -563,44 +624,42 @@ impl Render for Center {
             .text_size(px(15.))
             .text_color(rgb(i.ink))
             .bg(rgb(i.card))
+            .capture_key_down(cx.listener(Self::shortcut))
             .on_key_down(cx.listener(Self::keyboard))
-            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
-                if let Some(kind) = s.transport.drag {
-                    if e.pressed_button == Some(MouseButton::Left) {
-                        s.update_slider(kind, e.position.x, cx);
-                    } else {
-                        s.finish_slider(cx);
-                    }
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|s, _, _, cx| s.finish_slider(cx)),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|s, _, _, cx| s.finish_slider(cx)),
-            )
+            .child(self.player_pointer(cx))
             .on_drop(cx.listener(|s, paths: &ExternalPaths, w, cx| {
                 if s.page == Page::Library && !w.has_active_dialog(cx) {
                     s.add_roots(paths.paths().to_vec(), w, cx);
                 }
             }))
             .child(
-                self.regions.title.clone().cached(
-                    StyleRefinement::default()
-                        .w_full()
-                        .h(component::TITLE_BAR_HEIGHT)
-                        .flex_shrink_0(),
-                ),
+                div()
+                    .flex_shrink_0()
+                    .w_full()
+                    .h(component::TITLE_BAR_HEIGHT * (1. - detail)),
             );
         if self.notice.is_some() {
             root = root.child(self.notice_bar(cx));
         }
-        if self.page == Page::Library && self.transport.current.is_some() {
-            root.child(self.player(body))
+        if self.selection.working() {
+            root = root.child(self.file_progress(cx));
+        }
+        let root = if self.page == Page::Library && self.transport.current.is_some() {
+            root.child(self.player(body, w, cx))
         } else {
             root.child(body)
-        }
+        };
+        root.relative()
+            .child(
+                self.regions.title.clone().cached(
+                    StyleRefinement::default()
+                        .absolute()
+                        .top_0()
+                        .w_full()
+                        .h(component::TITLE_BAR_HEIGHT),
+                ),
+            )
+            .children(self.reveal_layer(w, cx))
+            .child(popup::layer(w, cx))
     }
 }

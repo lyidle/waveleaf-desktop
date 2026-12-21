@@ -26,21 +26,13 @@ pub fn project() -> Result<String> {
     Ok(text.0.trim().to_owned())
 }
 
-pub fn export() -> Result<bool> {
-    let Some(file) = rfd::FileDialog::new()
-        .set_title(crate::i18n::tr("导出全部许可"))
-        .set_file_name("Waveleaf-LICENSES.txt")
-        .add_filter(crate::i18n::tr("文本文档"), &["txt"])
-        .save_file()
-    else {
-        return Ok(false);
-    };
-    crate::storage::files::save_file(&file, |out| {
+pub fn export(file: &std::path::Path) -> Result<()> {
+    crate::storage::files::save_file(file, |out| {
         use std::io::Write;
         out.write_all(unpack()?.as_bytes())?;
         Ok(())
     })?;
-    Ok(true)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -32,6 +32,48 @@ impl Queue {
             self.cursor = 0;
         }
     }
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+    pub fn at(&self, n: usize) -> Option<&Path> {
+        self.tracks.get(*self.order.get(n)?).map(PathBuf::as_path)
+    }
+    pub fn select(&mut self, n: usize) -> Option<&Path> {
+        if n >= self.len() {
+            return None;
+        }
+        self.cursor = n;
+        self.current()
+    }
+    pub fn insert(&mut self, paths: Vec<PathBuf>, next: bool) {
+        let mut seen = std::collections::HashSet::new();
+        let paths: Vec<_> = paths
+            .into_iter()
+            .filter(|p| Some(p.as_path()) != self.current() && seen.insert(p.clone()))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        self.retain(|p| !seen.contains(p));
+        let at = if next {
+            (self.cursor + 1).min(self.len())
+        } else {
+            self.len()
+        };
+        let start = self.tracks.len();
+        self.tracks.extend(paths);
+        self.order.splice(at..at, start..self.tracks.len());
+    }
+    pub fn move_paths(&mut self, changes: &std::collections::HashMap<PathBuf, PathBuf>) {
+        for p in &mut self.tracks {
+            if let Some(new) = changes.get(p) {
+                p.clone_from(new);
+            }
+        }
+    }
     pub fn current(&self) -> Option<&Path> {
         Some(self.tracks[*self.order.get(self.cursor)?].as_path())
     }
@@ -96,6 +138,18 @@ mod tests {
             Path::new("b"),
             shuffle,
         )
+    }
+    #[test]
+    fn play_next_and_append_preserve_current_and_unique_order() {
+        let mut q = queue(false);
+        q.insert(vec!["a".into(), "a".into(), "b".into()], true);
+        assert_eq!(q.current(), Some(Path::new("b")));
+        assert_eq!(q.step(false), Some(Path::new("a")));
+        q.insert(vec!["d".into(), "c".into()], false);
+        assert_eq!(q.len(), 4);
+        assert_eq!(q.cursor(), 1);
+        assert_eq!(q.at(3), Some(Path::new("c")));
+        assert_eq!(q.select(2), Some(Path::new("d")));
     }
     #[test]
     fn previous_next_wrap_and_repeat() {

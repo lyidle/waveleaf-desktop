@@ -1,0 +1,42 @@
+zh-CN	en	ja
+下一首播放	Play next	次に再生
+添加到队尾	Add to end of queue	キューの末尾に追加
+收藏到歌单	Save to playlist	プレイリストに保存
+创建为歌单	Create playlist from tracks	プレイリストを作成
+查看艺术家	Go to artist	アーティストを表示
+查看专辑	Go to album	アルバムを表示
+打开文件所在目录	Show in folder	保存先を開く
+查看歌曲信息	Track information	曲の情報
+从列表移除	Remove from list	リストから外す
+移动到文件夹	Move to folder	フォルダに移動
+复制到文件夹	Copy to folder	フォルダにコピー
+删除文件	Delete files	ファイルを削除
+将于下一首播放	Playing next	次に再生します
+已加入播放队列	Added to queue	キューに追加しました
+添加到播放队列	Add to queue	キューに追加
+添加到歌单	Add to playlist	プレイリストに追加
+优先	First	優先
+新建歌单	New playlist	新規プレイリスト
+已添加到歌单	Added to playlist	プレイリストに追加しました
+歌单名称	Playlist name	プレイリスト名
+创建	Create	作成
+已创建歌单	Playlist created	プレイリストを作成しました
+删除歌单	Delete playlist	プレイリストを削除
+删除歌单「{0}」？音乐文件将保留。	Delete the playlist “{0}”? Your music files will be kept.	プレイリスト「{0}」を削除しますか？音楽ファイルは残ります。
+取消全选	Deselect all	すべて解除
+全选	Select all	すべて選択
+已选 {0} 首	{0} selected	{0} 曲選択中
+退出批量操作	Done selecting	選択を終了
+从当前列表移除 {0} 首歌曲？音乐文件将保留。	Remove {0} tracks from this list? Your music files will be kept.	このリストから {0} 曲を外しますか？音楽ファイルは残ります。
+从音乐库隐藏 {0} 首歌曲？文件保留，可在存储与迁移中恢复。	Hide {0} tracks from your library? Files will stay on disk. Restore them in Storage & migration.	ライブラリから {0} 曲を非表示にしますか？ファイルは残り、「保存と移行」から再表示できます。
+已从列表移除，音乐文件保留	Removed from list. Files kept.	リストから外しました。ファイルは残っています。
+将 {0} 个音频文件放入 {1}，跳过同名文件。	Put {0} audio files in {1}. Files with matching names will be skipped.	{0} 個の音声ファイルを {1} に配置します。同名のファイルはスキップします。
+将目标文件夹加入音乐库。	Add the destination to the library.	移動先をライブラリに追加します。
+移动成功后移除源音频文件，单独的歌词和封面保留在原处。	After a successful move, the original audio is removed. Separate lyric and cover files stay where they are.	移動に成功した音声ファイルは元の場所から削除されます。別ファイルの歌詞とカバーは元の場所に残ります。
+将 {0} 个音频文件移到系统回收站？此操作会影响磁盘上的文件。	Move {0} audio files to the system trash? This affects files on disk.	音声ファイル {0} 件をシステムのごみ箱に移動しますか？ディスク上のファイルが対象です。
+正在处理音乐文件…	Processing audio files…	音楽ファイルを処理中…
+完成 {0} 项	Completed {0}	{0} 件完了
+，失败 {0} 项 · {1} · {2}	, {0} failed · {1} · {2}	、{0} 件失敗 · {1} · {2}
+，已取消 {0} 项	, {0} cancelled	、{0} 件をキャンセル
+请等待文件操作完成，或先取消任务	Wait for file operations to finish or cancel the task first	ファイル操作の完了を待つか、先に操作をキャンセルしてください
+完成当前文件后停止	Stopping after the current file	現在のファイルが完了したら停止します

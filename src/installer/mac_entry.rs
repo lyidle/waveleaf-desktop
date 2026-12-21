@@ -8,6 +8,9 @@ mod launch;
 mod mac_bundle;
 #[cfg(target_os = "macos")]
 mod mac_launch;
+#[cfg(target_os = "macos")]
+#[path = "../native_report.rs"]
+mod native_report;
 
 #[cfg(target_os = "macos")]
 use crate::i18n::tr;
@@ -66,11 +69,7 @@ fn main() -> std::process::ExitCode {
         }
     };
     run().unwrap_or_else(|error| {
-        rfd::MessageDialog::new()
-            .set_title(title)
-            .set_level(rfd::MessageLevel::Error)
-            .set_description(error.to_string())
-            .show();
+        native_report::show(title, &error.to_string(), tr("关闭窗口"));
         ExitCode::FAILURE
     })
 }

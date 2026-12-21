@@ -89,6 +89,9 @@ impl Center {
 
     pub(super) fn refresh_position(&self, previous: u64, cx: &mut Cx) {
         let position = self.displayed_position();
+        if previous != position {
+            self.update_overlay(previous, position, cx);
+        }
         if previous == position
             || self.page != Page::Library
             || self.transport.current.is_none()
@@ -98,7 +101,8 @@ impl Center {
         }
         App::notify(cx, self.regions.timeline.entity_id());
         if self.regions.expansion > 0.
-            && self.detail.line_at(previous) != self.detail.line_at(position)
+            && self.detail.line_at(self.c.desktop.position(previous))
+                != self.detail.line_at(self.c.desktop.position(position))
         {
             App::notify(cx, self.regions.details.entity_id());
         }

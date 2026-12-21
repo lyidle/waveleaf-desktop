@@ -1,87 +1,13 @@
-use super::color::{Hsb, Tuning, blend};
+use super::color::Tuning;
 use crate::i18n::tr;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fs, path::Path};
 
+const SCHEMA: &str = "desktop.colors/1";
+const MAX_FILE: u64 = 512 * 1024;
 pub const GROUPS: [&str; 4] = ["经典", "莫奈", "Catppuccin", "自定义"];
-pub const DEFAULT: &str = "默认";
-#[derive(Clone, Copy)]
-pub struct Preset {
-    pub group: usize,
-    pub name: &'static str,
-    pub seed: u32,
-    pub sample: [u32; 3],
-}
-const fn preset(
-    group: usize,
-    name: &'static str,
-    seed: u32,
-    surface: u32,
-    main: u32,
-    secondary: u32,
-) -> Preset {
-    Preset {
-        group,
-        name,
-        seed,
-        sample: [surface, main, secondary],
-    }
-}
-pub const PRESETS: [Preset; 17] = [
-    preset(0, DEFAULT, 0x5264dc, 0x262735, 0xb4c5ff, 0xd2bdf5),
-    preset(0, "海洋蓝", 0x1677ed, 0x29292f, 0x90caf9, 0xb1ebf2),
-    preset(0, "日落橙", 0xe35c32, 0x29292f, 0xffab91, 0xffe082),
-    preset(0, "森林绿", 0x278456, 0x29292f, 0xa5d6a7, 0xa5d6a7),
-    preset(0, "科技紫", 0x9944b5, 0x29292f, 0xce93d8, 0xe1bee7),
-    preset(0, "黑曼巴", 0x7547a8, 0x29292f, 0x8a60bd, 0x474747),
-    preset(0, "小黑紫", 0x596175, 0x29292f, 0x9e9e9e, 0x546e7a),
-    preset(1, "莫奈·睡莲", 0x317c7e, 0x183431, 0xa4cfd0, 0xf4b5d1),
-    preset(1, "莫奈·日出·印象", 0xe26950, 0x203244, 0xffb49e, 0xeabc87),
-    preset(1, "莫奈·日本桥", 0x628342, 0x2a3317, 0xb2d092, 0xe8c294),
-    preset(1, "莫奈·干草堆", 0xb06d22, 0x402e14, 0xf1be79, 0xd6beda),
-    preset(1, "莫奈·鲁昂大教堂", 0xb25178, 0x422932, 0xf0b6ca, 0xe7be9f),
-    preset(
-        1,
-        "莫奈·议会大厦·雾",
-        0x8761b8,
-        0x352e47,
-        0xd2bbee,
-        0xf3b9a9,
-    ),
-    preset(
-        2,
-        "Catppuccin Latte",
-        0x596ddd,
-        0x29293a,
-        0xbdc1ff,
-        0xe2bebe,
-    ),
-    preset(
-        2,
-        "Catppuccin Frappé",
-        0x7271c8,
-        0x292b40,
-        0xc1c1f9,
-        0xfab2ce,
-    ),
-    preset(
-        2,
-        "Catppuccin Macchiato",
-        0x646ccb,
-        0x24283d,
-        0xbcc1fb,
-        0xe3bdbf,
-    ),
-    preset(
-        2,
-        "Catppuccin Mocha",
-        0x8a52ce,
-        0x242439,
-        0xd9bbff,
-        0xe2bfbf,
-    ),
-];
+pub use super::tones::{DEFAULT, PRESETS, Preset};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -113,6 +39,13 @@ impl Scheme {
         );
         ensure!(
             self.color <= 0xffffff
+                && self
+                    .tune
+                    .overrides
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .all(|&v| v <= 0xffffff)
                 && self.tune.tone <= 3
                 && self.tune.format <= 2
                 && (-100..=100).contains(&self.tune.contrast),
@@ -125,15 +58,12 @@ impl Scheme {
             && p.seed == self.color
             && self.tune.tone == 0
             && !self.tune.flip
+            && self.tune.overrides.iter().flatten().all(Option::is_none)
         {
             return p.sample;
         }
-        let color = Hsb::from_rgb(self.color).themed(self.tune).rgb();
-        [
-            blend(0x1b202b, color, 14),
-            color,
-            blend(color, 0xffffff, 60),
-        ]
+        let p = super::tones::Surface::new(self.color, self.tune, None, false);
+        [p.text, p.accent, p.tint]
     }
 }
 
@@ -239,14 +169,18 @@ impl Library {
             .unwrap()
     }
     pub fn import(&mut self, src: &Path) -> Result<usize> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        let input = fs::File::open(src)?;
+        ensure!(input.metadata()?.is_file(), tr("不支持的配色文件"));
+        input.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
         ensure!(
-            src.metadata()?.len() <= 512 * 1024,
+            bytes.len() as u64 <= MAX_FILE,
             tr("配色文件不能超过 512 KB")
         );
-        let file: Exchange =
-            serde_json::from_slice(&fs::read(src)?).context(tr("请选择听澜配色 JSON 文件"))?;
+        let file: Exchange = serde_json::from_slice(&bytes).context(tr("请选择配色 JSON 文件"))?;
         ensure!(
-            file.schema == "waveleaf.colors/1" && (1..=217).contains(&file.schemes.len()),
+            file.schema == SCHEMA && (1..=200 + PRESETS.len()).contains(&file.schemes.len()),
             tr("不支持的配色文件")
         );
         let mut updated = self.clone();
@@ -266,12 +200,17 @@ impl Library {
     }
     pub fn export(&self, name: Option<&str>, dest: &Path) -> Result<()> {
         use std::io::Write;
+        ensure!(
+            dest.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json")),
+            tr("请选择配色 JSON 文件")
+        );
         let schemes = match name {
             None => self.items(),
             Some(n) => vec![self.get(n).context("配色已不存在")?],
         };
         let file = Exchange {
-            schema: "waveleaf.colors/1".into(),
+            schema: SCHEMA.into(),
             schemes,
         };
         let body = serde_json::to_vec_pretty(&file)?;
@@ -310,6 +249,43 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn shared_palette_preserves_both_modes_and_rejects_incomplete_colors() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = tmp.path().join("palette.json");
+        let source = serde_json::json!({
+            "schema": "desktop.colors/1",
+            "schemes": [{"name":"Daybreak","color":4592789,"tune":{
+                "tone":2,"format":1,"contrast":17,"flip":true,
+                "overrides":[[null,123,null,null,null,null],[null,null,null,null,null,456]]
+            }}]
+        });
+        fs::write(&file, serde_json::to_vec(&source)?)?;
+        let mut lib = Library::default();
+        assert_eq!(lib.import(&file)?, 1);
+        lib.export(Some("Daybreak"), &file)?;
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&fs::read(&file)?)?,
+            source
+        );
+        let unchanged = lib.clone();
+        for field in ["tone", "format", "contrast", "flip", "overrides"] {
+            let mut broken = source.clone();
+            broken["schemes"][0]["tune"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            fs::write(&file, serde_json::to_vec(&broken)?)?;
+            assert!(lib.import(&file).is_err());
+            assert_eq!(lib, unchanged);
+        }
+        let mut unknown = source;
+        unknown["schemes"][0]["tune"]["unrecognized"] = true.into();
+        fs::write(&file, serde_json::to_vec(&unknown)?)?;
+        assert!(lib.import(&file).is_err());
+        assert_eq!(lib, unchanged);
+        Ok(())
+    }
+    #[test]
     fn file_merge_validates_and_does_not_replace_existing_schemes() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let dest = tmp.path().join("one.json");
@@ -328,7 +304,7 @@ mod tests {
         let before = lib.clone();
         fs::write(
             &dest,
-            r#"{"schema":"waveleaf.colors/1","schemes":[{"name":"X","color":16777216,"tune":{}}]}"#,
+            r#"{"schema":"desktop.colors/1","schemes":[{"name":"X","color":16777216,"tune":{}}]}"#,
         )?;
         assert!(lib.import(&dest).is_err());
         assert_eq!(lib, before);

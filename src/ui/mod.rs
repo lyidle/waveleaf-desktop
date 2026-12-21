@@ -1,11 +1,19 @@
+mod actions;
 mod appearance;
 mod artwork;
 mod browser;
+mod flip;
 mod library;
 mod lifecycle;
+mod motion;
+mod native_keys;
 mod player;
+pub(crate) mod popup;
 mod regions;
+mod reveal;
 mod shell;
+mod shortcuts;
+mod swatch;
 mod transport;
 mod tray;
 use artwork::Artwork;
@@ -16,11 +24,16 @@ enum Page {
     Library,
     General,
     Appearance,
+    Keys,
+    Desktop,
+    Storage,
     About,
 }
 
+mod failure;
 pub mod font;
 pub(crate) mod path_field;
+pub(crate) mod picker;
 #[cfg(all(debug_assertions, feature = "qa"))]
 pub(crate) mod qa;
 mod settings;
@@ -58,18 +71,27 @@ struct Center {
     c: Config,
     i: Ink,
     studio: Studio,
+    reveal: Option<reveal::Reveal>,
+    recorder: shortcuts::Recorder,
     notice: Option<Notice>,
+    reports: Option<async_channel::Sender<String>>,
     library: Library,
+    selection: actions::Selection,
     transport: Transport,
     regions: regions::Regions,
     art: Artwork,
     page: Page,
+    storage_tab: usize,
+    log_rows: Option<Result<Vec<String>>>,
+    log_read: Option<Task<()>>,
     focus: FocusHandle,
     installed: bool,
     setting_busy: bool,
     page_motion: PageMotion,
     license: Option<(bool, SharedString)>,
     detail: player::Detail,
+    bar: player::Bar,
+    desk: player::Desk,
 }
 
 pub(crate) fn window_options() -> WindowOptions {
@@ -85,12 +107,21 @@ pub(crate) fn window_options() -> WindowOptions {
 }
 
 pub fn run(db: Store, c: Config) {
+    let interrupted = db.mark_running();
+    use crate::storage::diagnostics::{Event, record};
+    record(&db.root, Event::Start);
+    if interrupted {
+        record(&db.root, Event::Interrupted);
+    }
     let _instance = crate::installer::running::register();
     let app = gpui_kit::application().with_assets(Icons);
     app.on_reopen(tray::reopen);
     app.run(move |cx| {
         if let Err(e) = font::init(cx) {
             crate::startup_failed(e);
+        }
+        if interrupted {
+            failure::interrupted(cx);
         }
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -120,14 +151,18 @@ pub fn run(db: Store, c: Config) {
             let quitting = center.downgrade();
             cx.on_app_quit(move |cx| {
                 if let Some(view) = quitting.upgrade()
-                    && let Err(error) = view.read(cx).db.flush()
+                    && let Err(error) = view.read(cx).flush_playback()
                 {
                     crate::startup_error(&error);
                 }
+                crate::incident::finish();
                 std::future::ready(())
             })
             .detach();
             lifecycle::install(&center, w, cx);
+            if activate {
+                shortcuts::install(&center, w, cx);
+            }
             let weak = center.downgrade();
             w.on_window_should_close(cx, move |w, cx| {
                 weak.update(cx, |s, cx| s.close_requested(w, cx)).is_err()
@@ -146,7 +181,11 @@ pub fn run(db: Store, c: Config) {
 }
 
 impl Center {
-    fn new(db: Store, c: Config, w: &mut Window, cx: &mut Cx) -> Self {
+    fn new(db: Store, mut c: Config, w: &mut Window, cx: &mut Cx) -> Self {
+        if !c.desktop.remember {
+            c.desktop.locked = false;
+        }
+        Self::monitor_lyrics(w, cx);
         let studio = Studio::new(&c, w, cx);
         let i = studio.draft.ink(dark(c.mode, w));
         i.apply(cx);
@@ -186,16 +225,25 @@ impl Center {
             c,
             i,
             studio,
+            reveal: None,
+            recorder: Default::default(),
             notice: None,
+            reports: failure::channel(cx),
             library: Library::new(w, cx),
+            selection: Default::default(),
             transport,
             regions: regions::Regions::new(w, cx),
             setting_busy: false,
             page_motion: Default::default(),
             license: None,
             detail: player::Detail::default(),
+            bar: Default::default(),
+            desk: Default::default(),
             art: Artwork::new(),
             page: Page::Library,
+            storage_tab: 0,
+            log_rows: None,
+            log_read: None,
             focus,
             installed: crate::installer::installed_here(),
         };
@@ -203,6 +251,13 @@ impl Center {
             s.scan(cx);
         }
         s
+    }
+    fn flush_playback(&self) -> Result<()> {
+        if self.transport.unsaved > 0 {
+            self.db.save(&self.c)
+        } else {
+            self.db.flush()
+        }
     }
     fn save(&mut self) {
         if let Err(e) = self.db.save_playback(&self.c, &self.save_failures) {
@@ -221,7 +276,12 @@ impl Center {
             }
         }
     }
+    #[track_caller]
     fn problem(&mut self, key: &'static str) {
+        crate::storage::diagnostics::record(
+            &self.db.root,
+            crate::storage::diagnostics::Event::Warning,
+        );
         self.notice = Some(Notice {
             message: tr(key).into(),
             error: true,
@@ -232,15 +292,28 @@ impl Center {
             self.load_look(w, cx);
         }
         self.notice = None;
-        self.detail = player::Detail::default();
+        self.detail.open = false;
+        self.detail.collapse();
+        self.bar.dismiss();
+        if !self.desk.enabled() {
+            self.detail.reset_lyrics();
+        }
         if page == Page::General {
             self.transport.refresh_devices();
         }
+        if page == Page::Storage && self.storage_tab == 2 {
+            self.load_diagnostics(cx);
+        } else {
+            self.log_rows = None;
+            self.log_read = None;
+        }
         self.license = None;
+        self.recorder.active = None;
         self.page = page;
         self.focus.focus(w, cx);
         cx.notify();
     }
+    #[track_caller]
     fn report(&mut self, result: Result<()>, success: &str) {
         self.notice = match result {
             Ok(()) if success.is_empty() => None,
@@ -248,11 +321,27 @@ impl Center {
                 message: success.to_owned(),
                 error: false,
             }),
-            Err(e) => Some(Notice {
-                message: i18n::user_error(&e),
-                error: true,
-            }),
+            Err(e) => {
+                return self.failed(
+                    crate::storage::diagnostics::Event::Error,
+                    i18n::user_error(&e),
+                );
+            }
         }
+    }
+    #[track_caller]
+    fn failed(&mut self, event: crate::storage::diagnostics::Event, message: String) {
+        crate::storage::diagnostics::record(&self.db.root, event);
+        self.notice = if let Some(tx) = &self.reports {
+            // Limit repeated device errors to the same eight-entry window.
+            let _ = tx.force_send(message);
+            None
+        } else {
+            Some(Notice {
+                message,
+                error: true,
+            })
+        };
     }
 }
 use gpui_kit::component::WindowExt;
@@ -294,6 +383,142 @@ fn ask(
 mod tests {
     use super::{Center, Store};
     use gpui_kit::{AppContext, TestAppContext, base::Root};
+
+    #[gpui_kit::test]
+    fn clear_shortcuts_requires_confirmation_and_restores_both_scopes(cx: &mut TestAppContext) {
+        use crate::domain::shortcuts::{Bindings, Cmd};
+        use gpui_kit::{VisualTestContext, component::WindowExt, px, size, test::TestWindowExt};
+        let tmp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, cfg) = Store::open(tmp.path().to_owned()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let handle = cx.open_window(size(px(920.), px(590.)), |w, cx| {
+            let view = cx.new(|cx| Center::new(db, cfg, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            w.activate_window();
+            view.update(cx, |v, cx| v.show_page(super::Page::Keys, w, cx));
+        });
+        let click = |cx: &mut VisualTestContext, id: &'static str| {
+            cx.run_until_parked();
+            cx.update(|w, cx| w.render_frame(cx));
+            let button = cx
+                .debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing {id}"));
+            assert!(button.right() <= px(920.) && button.left() >= px(0.));
+            cx.simulate_click(button.center(), Default::default());
+            cx.run_until_parked();
+        };
+        let confirm = |cx: &mut VisualTestContext, action: &str| {
+            cx.update(|w, cx| {
+                assert!(w.has_active_dialog(cx));
+                w.press(action, cx);
+            });
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(480));
+            cx.run_until_parked();
+            cx.update(|w, cx| assert!(!w.has_active_dialog(cx)));
+        };
+        let keys = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).c.keys.clone());
+        click(cx, "bind-Play");
+        click(cx, "clear-keys");
+        confirm(cx, "escape");
+        assert_eq!(keys(cx), Bindings::default());
+        click(cx, "global-keys");
+        click(cx, "clear-keys");
+        confirm(cx, "enter");
+        assert_eq!(keys(cx), Bindings::cleared());
+        assert_eq!(
+            Store::read_settings(tmp.path()).unwrap().unwrap().keys,
+            Bindings::cleared()
+        );
+        click(cx, "local-keys");
+        click(cx, "restore-Play");
+        assert_eq!(keys(cx).key(Cmd::Play), Cmd::Play.default_key());
+        assert!(keys(cx).key(Cmd::Toggle).is_empty());
+        click(cx, "restore-keys");
+        confirm(cx, "enter");
+        assert_eq!(keys(cx), Bindings::default());
+        assert_eq!(
+            Store::read_settings(tmp.path()).unwrap().unwrap().keys,
+            Bindings::default()
+        );
+    }
+
+    #[gpui_kit::test]
+    fn contrast_drag_survives_leaving_the_track_and_preview_opens(cx: &mut TestAppContext) {
+        use gpui_kit::{MouseButton, component::WindowExt, point};
+        use gpui_kit::{VisualTestContext, px, size, test::TestWindowExt};
+        let tmp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, cfg) = Store::open(tmp.path().to_owned()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let handle = cx.open_window(size(px(1180.), px(746.)), |w, cx| {
+            let view = cx.new(|cx| Center::new(db, cfg, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+        cx.update(|w, cx| {
+            cx.set_reduce_motion(true);
+            w.activate_window();
+        });
+        cx.update(|w, cx| view.update(cx, |v, cx| v.show_page(super::Page::Appearance, w, cx)));
+        {
+            let id = "color-action-0-0";
+            cx.run_until_parked();
+            cx.update(|w, cx| w.render_frame(cx));
+            let p = cx
+                .debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing {id}"))
+                .center();
+            cx.simulate_click(p, Default::default());
+        }
+        cx.run_until_parked();
+        let slider = cx.debug_bounds("theme-track-2").expect("contrast");
+        let outside = slider.bottom() + px(85.);
+        cx.simulate_mouse_down(slider.center(), MouseButton::Left, Default::default());
+        for (x, value) in [
+            (slider.left() - px(260.), -100),
+            (slider.right() + px(250.), 100),
+            (slider.center().x, 0),
+        ] {
+            cx.simulate_mouse_move(point(x, outside), MouseButton::Left, Default::default());
+            cx.run_until_parked();
+            cx.update(|_, cx| assert_eq!(view.read(cx).studio.draft.tune.contrast, value));
+        }
+        let p = point(slider.right() + px(300.), slider.top() - px(155.));
+        cx.simulate_mouse_up(p, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(slider.center(), None, Default::default());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(view.read(cx).studio.draft.tune.contrast, 100));
+        let color = cx.debug_bounds("preview-color-5").unwrap().center();
+        cx.simulate_click(color, Default::default());
+        cx.run_until_parked();
+        cx.update(|w, cx| assert!(w.has_active_dialog(cx)));
+        let reset = cx.debug_bounds("reset-swatch").unwrap().center();
+        cx.simulate_click(reset, Default::default());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert!(!w.has_active_dialog(cx));
+            assert!(
+                view.read(cx)
+                    .studio
+                    .draft
+                    .tune
+                    .overrides
+                    .iter()
+                    .all(|mode| mode[5].is_none())
+            );
+        });
+    }
 
     #[gpui_kit::test]
     fn closing_asks_once_and_cancel_keeps_the_decision_open(cx: &mut TestAppContext) {

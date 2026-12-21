@@ -1,4 +1,4 @@
-use super::{Library, Scope, ScrollStrategy, Sort, Track, px};
+use super::{Library, ScrollStrategy, Sort, Track, px};
 
 // Non-empty 1K blocks of the build-time pinyin index, with zero for other scripts.
 fn first_letter(ch: char) -> u8 {
@@ -24,7 +24,7 @@ pub struct Sections {
     pub marks: Vec<Section>,
 }
 
-fn initial(name: &str) -> usize {
+pub(super) fn initial(name: &str) -> usize {
     let other = LABELS.len() - 1;
     let Some(ch) = name.trim_start().chars().next() else {
         return other;
@@ -108,14 +108,22 @@ fn order_rows(
         }
     };
     match sort {
-        Sort::Folder => {}
+        Sort::Folder | Sort::Custom => {}
+        Sort::Added => rows.sort_by_key(|&id| tracks[id].tags.added),
+        Sort::Modified => rows.sort_by_key(|&id| tracks[id].modified),
         Sort::Duration => rows.sort_by_key(|&id| tracks[id].tags.millis),
         _ => rows.sort_by_cached_key(|&id| (initial(name(id)), name(id))),
     }
     if desc {
         rows.reverse();
     }
-    if !indexed || rows.len() < MIN_ROWS || sort == Sort::Duration {
+    if !indexed
+        || rows.len() < MIN_ROWS
+        || matches!(
+            sort,
+            Sort::Duration | Sort::Added | Sort::Modified | Sort::Custom
+        )
+    {
         return None;
     }
     Sections::build(rows.iter().map(|&id| initial(name(id))), desc)
@@ -143,13 +151,12 @@ impl Library {
 
     pub(super) fn order(&mut self) {
         self.dragging = None;
-        let chronological = self.scope == Scope::Recent && self.sort == Sort::Folder;
         self.sections = order_rows(
             &self.tracks,
             &mut self.visible,
             self.sort,
             self.desc,
-            !self.busy && !chronological,
+            !self.busy,
         );
     }
 

@@ -2,7 +2,9 @@
 mod audio;
 mod domain;
 mod i18n;
+mod incident;
 mod installer;
+mod native_report;
 mod packed;
 mod platform;
 mod storage;
@@ -12,11 +14,13 @@ use anyhow::Result;
 use std::{env, process::ExitCode};
 fn startup_error(e: &anyhow::Error) {
     eprintln!("{e:#}");
-    rfd::MessageDialog::new()
-        .set_title(i18n::tr(ui::NAME))
-        .set_level(rfd::MessageLevel::Error)
-        .set_description(i18n::user_error(e))
-        .show();
+    if !incident::silent() {
+        native_report::show(
+            i18n::tr(ui::NAME),
+            &i18n::user_error(e),
+            i18n::tr("关闭窗口"),
+        );
+    }
 }
 // AppKit can terminate from inside the event loop. Report startup failure
 // before leaving it so a launcher gets a non-zero status in either mode.
@@ -36,6 +40,9 @@ fn check_window<T: 'static>(opening: gpui_kit::Task<Result<T>>, cx: &mut gpui_ki
 
 fn start() -> Result<()> {
     i18n::Language::System.activate();
+    if incident::init() {
+        return Ok(());
+    }
     let has = |arg: &str| env::args_os().skip(1).any(|v| v == arg);
     #[cfg(all(debug_assertions, feature = "qa"))]
     if has("--snapshots") {

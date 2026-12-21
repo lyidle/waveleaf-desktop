@@ -1,0 +1,34 @@
+zh-CN	en	ja
+全局快捷键	Global shortcuts	グローバルショートカット
+应用内快捷键	App shortcuts	アプリ内ショートカット
+显示或隐藏主窗口	Show or hide the main window	メインウィンドウの表示切替
+快捷键格式无效	Invalid shortcut	ショートカットの形式が無効です
+系统无法注册 {0}，请更换快捷键	The system could not register {0}. Choose a different shortcut.	{0} をシステムに登録できません。別のキーに変更してください
+系统占用，当前仅在应用内可用	Already in use. Available in this app only.	使用中のためアプリ内でのみ利用できます
+应用在后台时也可用。红框表示系统占用，点击重新录制。	Available in the background. Click a red outline to replace a shortcut already in use.	バックグラウンドでも使用できます。赤枠のキーは使用中です。クリックして再設定できます
+点击快捷键录制，按 Esc 取消。冲突时保留原快捷键。	Click to record a shortcut. Esc cancels. Conflicts keep your previous shortcut.	クリックして記録し、Esc で中止します。競合時は元の設定が維持されます
+快捷键	Shortcuts	ショートカット
+需要一个主键	A non-modifier key is required	修飾キー以外のキーが必要です
+请使用组合键或 F1–F24，避免影响正常输入	Use a modifier or F1–F24 to avoid interrupting typing	文字入力に影響しないよう修飾キーまたは F1〜F24 を使用してください
+该组合由系统保留	This shortcut is reserved by the system	システムで予約されている組み合わせです
+与「{0}」冲突，原快捷键已保留	Conflicts with “{0}”. Your old shortcut was kept.	「{0}」と競合するため、元のショートカットを維持しました
+未绑定快捷键	No shortcut assigned	ショートカット未設定
+快捷键冲突	Shortcut conflict	ショートカットが競合しています
+请按新快捷键…	Press a new shortcut…	新しいキーを押してください…
+未绑定	Unassigned	未設定
+点击录制	Click to record	クリックして記録
+重置为 {0}	Reset to {0}	{0} にリセット
+恢复默认	Restore defaults	既定値に戻す
+恢复全部快捷键？	Reset all shortcuts?	すべてのショートカットを元に戻しますか？
+清除	Clear	クリア
+切换明暗主题	Toggle light and dark themes	ライトとダークの切替
+播放或暂停	Play or pause	再生・一時停止
+显示或隐藏桌面歌词	Show or hide desktop lyrics	デスクトップ歌詞の表示切替
+增大音量	Volume up	音量を上げる
+减小音量	Volume down	音量を下げる
+静音或取消静音	Mute or unmute	ミュートの切替
+播放队列	Play queue	再生キュー
+播放详情	Now playing	再生情報
+搜索音乐	Search music	音楽を検索
+清空全部	Clear all	すべて解除
+将清空应用内和全局快捷键。可通过“恢复默认”重新启用。	Clear all in-app and global shortcuts? You can restore the defaults later.	アプリ内とグローバルのショートカットをすべて解除します。後から既定の設定に戻せます。

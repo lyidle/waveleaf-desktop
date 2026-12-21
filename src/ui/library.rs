@@ -7,7 +7,10 @@ use std::{
     sync::Arc,
 };
 
+pub(super) mod collections;
 mod index;
+pub(super) use crate::domain::catalog::Sort;
+pub(super) use collections::Group;
 pub(super) use index::Sections;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -17,17 +20,22 @@ pub(super) enum Scope {
     Favorites,
     Recent,
     Folder(usize),
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Sort {
-    #[default]
-    Folder,
-    Title,
-    Artist,
-    Album,
-    Duration,
+    Artists,
+    Albums,
+    Stats,
+    Artist(usize),
+    Album(usize),
+    Playlist(usize),
 }
 pub(super) struct Library {
+    pub flip: flip::Flip<usize>,
+    pub report: browser::statistics::Report,
+    pub artists: Vec<Group>,
+    pub albums: Vec<Group>,
+    pub group_rows: Vec<usize>,
+    pub artist_ids: HashMap<String, usize>,
+    pub album_ids: HashMap<String, usize>,
+    pub total: usize,
     pub tracks: Vec<Track>,
     pub positions: HashMap<PathBuf, usize>,
     pub visible: Vec<usize>,
@@ -37,6 +45,9 @@ pub(super) struct Library {
     pub input: Entity<InputState>,
     pub query: String,
     pub scroll: UniformListScrollHandle,
+    pub rail: motion::Motion,
+    pub floats: motion::Motion,
+    pub near_edge: bool,
     pub sections: Option<Sections>,
     pub dragging: Option<usize>,
     pub busy: bool,
@@ -49,7 +60,7 @@ pub(super) struct Library {
 }
 impl Library {
     pub fn new(w: &mut Window, cx: &mut Cx) -> Self {
-        let input = cx.new(|cx| InputState::new(w, cx).placeholder(tr("搜索歌曲、歌手、专辑")));
+        let input = cx.new(|cx| InputState::new(w, cx).placeholder(tr("搜索歌曲、艺术家、专辑")));
         cx.observe_window_activation(w, |s, w, cx| {
             if !w.is_window_active() && s.library.dragging.take().is_some() {
                 cx.notify();
@@ -64,6 +75,7 @@ impl Library {
                     let q = entity.read(cx).value().trim().to_lowercase();
                     if q != s.library.query {
                         s.library.query = q;
+                        s.selection.selected.clear();
                         s.library.filter(&s.c, true);
                         cx.notify();
                     }
@@ -79,6 +91,14 @@ impl Library {
         )
         .detach();
         Self {
+            flip: Default::default(),
+            report: Default::default(),
+            artists: vec![],
+            albums: vec![],
+            group_rows: vec![],
+            artist_ids: HashMap::new(),
+            album_ids: HashMap::new(),
+            total: 0,
             tracks: vec![],
             positions: HashMap::new(),
             visible: vec![],
@@ -88,6 +108,9 @@ impl Library {
             input,
             query: String::new(),
             scroll: UniformListScrollHandle::new(),
+            rail: Default::default(),
+            floats: Default::default(),
+            near_edge: false,
             sections: None,
             dragging: None,
             busy: false,
@@ -102,14 +125,47 @@ impl Library {
     pub fn name(&self, c: &Config) -> String {
         match self.scope {
             Scope::All => tr("全部歌曲").to_owned(),
+            Scope::Stats => tr("统计").to_owned(),
+            Scope::Artists => tr("艺术家").to_owned(),
+            Scope::Albums => tr("专辑").to_owned(),
+            Scope::Artist(_) | Scope::Album(_) => self
+                .group()
+                .filter(|g| !g.name.is_empty())
+                .map(|g| g.name.clone())
+                .unwrap_or_else(|| {
+                    if matches!(self.scope, Scope::Artist(_)) {
+                        tr("未知艺术家")
+                    } else {
+                        tr("未知专辑")
+                    }
+                    .to_owned()
+                }),
+            Scope::Playlist(k) => c
+                .catalog
+                .playlists
+                .get(k)
+                .map(|p| p.name.clone())
+                .unwrap_or_default(),
             Scope::Favorites => tr("我的收藏").to_owned(),
             Scope::Recent => tr("最近播放").to_owned(),
             Scope::Folder(k) => c.roots.get(k).map(|p| folder_name(p)).unwrap_or_default(),
         }
     }
-    pub fn filter(&mut self, c: &Config, reset: bool) {
+    pub fn unfiltered(&self, c: &Config) -> Vec<usize> {
         let tracks = &self.tracks;
-        self.visible = match self.scope {
+        match self.scope {
+            Scope::Stats | Scope::Artists | Scope::Albums => vec![],
+            Scope::Artist(_) | Scope::Album(_) => {
+                self.group().map(|g| g.items.clone()).unwrap_or_default()
+            }
+            Scope::Playlist(k) => c
+                .catalog
+                .playlists
+                .get(k)
+                .into_iter()
+                .flat_map(|p| p.tracks.iter())
+                .filter_map(|p| self.positions.get(p).copied())
+                .collect(),
             Scope::All => (0..tracks.len()).collect(),
             Scope::Folder(k) => tracks
                 .iter()
@@ -131,22 +187,53 @@ impl Library {
                 .iter()
                 .filter_map(|p| self.positions.get(p).copied())
                 .collect(),
-        };
+        }
+    }
+    pub fn filter(&mut self, c: &Config, reset: bool) {
+        self.flip.clear();
+        if reset {
+            self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+        }
+        if self.scope.group_list() {
+            self.group_filter(c);
+            return;
+        }
+        if self.scope == Scope::Stats {
+            self.report = browser::statistics::Report::build(self, c);
+        } else {
+            self.report = Default::default();
+        }
+        let tracks = &self.tracks;
+        self.visible = self.unfiltered(c);
+        if !c.catalog.excluded.is_empty() {
+            self.visible
+                .retain(|&idx| !c.catalog.excluded.contains(&tracks[idx].path));
+        }
         if !self.query.is_empty() {
             let terms = self.query.split_whitespace().collect::<Vec<_>>();
             self.visible
                 .retain(|&idx| terms.iter().all(|term| tracks[idx].search.contains(term)));
         }
-        self.order();
-        if reset {
-            self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+        if self.sort == Sort::Custom
+            && let Some(order) = c.catalog.orders.get(&self.key(c))
+        {
+            crate::domain::catalog::order(&mut self.visible, order.iter(), |n| &tracks[n].path);
         }
+        self.order();
+        self.recount_invalid();
+    }
+    pub(super) fn recount_invalid(&mut self) {
+        self.invalid = self
+            .visible
+            .iter()
+            .filter(|&&n| self.tracks[n].tags.unreadable)
+            .count();
     }
     fn count_favorites(&mut self, c: &Config) {
         self.favorite_count = c
             .favorites
             .iter()
-            .filter(|p| self.positions.contains_key(*p))
+            .filter(|p| self.positions.contains_key(*p) && !c.catalog.excluded.contains(*p))
             .count();
     }
     fn replace_tracks(&mut self, tracks: Vec<Track>) {
@@ -166,7 +253,6 @@ impl Library {
                 .map(|(id, t)| (t.path.clone(), id))
                 .collect();
         }
-        self.invalid = tracks.iter().filter(|t| t.tags.unreadable).count();
         self.tracks = tracks;
     }
 }
@@ -180,6 +266,10 @@ pub(super) fn folder_name(path: &Path) -> String {
 
 impl Center {
     pub(super) fn scan(&mut self, cx: &mut Cx) {
+        if self.selection.working() {
+            return;
+        }
+        self.selection.reset();
         self.library.busy = true;
         self.library.sections = None;
         self.library.dragging = None;
@@ -214,6 +304,8 @@ impl Center {
                 pending,
                 skipped,
             } => {
+                self.selection.revision = self.selection.revision.wrapping_add(1);
+                self.selection.reset();
                 let old = self.now().map(|t| t.path.clone());
                 let lib = &mut self.library;
                 // A complete snapshot can build its alphabet sections immediately.
@@ -221,8 +313,9 @@ impl Center {
                 lib.progress = (0, pending);
                 lib.skipped = skipped;
                 lib.replace_tracks(tracks);
+                lib.rebuild_collections(&self.c);
+                lib.load_rule(&self.c);
                 lib.filter(&self.c, false);
-                lib.count_favorites(&self.c);
                 let previous = old.as_ref().and_then(|p| lib.positions.get(p)).copied();
                 if old.is_some() && previous.is_none() {
                     self.transport.reset();
@@ -245,8 +338,11 @@ impl Center {
             Update::Details { rows, done } => {
                 let lib = &mut self.library;
                 for (idx, details) in rows {
-                    if details.unreadable {
-                        lib.invalid += 1;
+                    let mut details = details;
+                    if self.transport.current == Some(idx)
+                        && matches!(self.transport.phase, Phase::Playing | Phase::Paused)
+                    {
+                        details.unreadable = false;
                     }
                     lib.tracks[idx].apply(details);
                 }
@@ -256,12 +352,21 @@ impl Center {
                 }
             }
             Update::Finished { cached } => {
+                crate::storage::diagnostics::record(
+                    &self.db.root,
+                    crate::storage::diagnostics::Event::ScanComplete,
+                );
                 if self.library.busy {
                     self.library.busy = false;
+                    self.library.rebuild_collections(&self.c);
+                    self.library.load_rule(&self.c);
                     self.library.filter(&self.c, false);
                 }
                 if !cached {
-                    self.problem("无法保存索引，下次将重新扫描");
+                    self.failed(
+                        crate::storage::diagnostics::Event::Error,
+                        tr("无法保存索引，下次将重新扫描").into(),
+                    );
                 }
                 if self.transport.idle() && self.now().is_some_and(|t| t.tags.unreadable) {
                     self.transport.current = self.first_playable().or(self.transport.current);
@@ -271,14 +376,16 @@ impl Center {
         cx.notify();
     }
     pub(super) fn pick_folder(&mut self, w: &mut Window, cx: &mut Cx) {
-        if let Some(roots) = rfd::FileDialog::new()
-            .set_title(tr("选择音乐文件夹"))
-            .pick_folders()
-        {
-            self.add_roots(roots, w, cx);
+        if self.defer_during_batch(cx) {
+            return;
         }
+        crate::ui::picker::Picker::folder(tr("选择音乐文件夹"))
+            .many(w, cx, |s, paths, w, cx| s.add_roots(paths, w, cx));
     }
     pub(super) fn add_roots(&mut self, paths: Vec<PathBuf>, w: &mut Window, cx: &mut Cx) {
+        if self.defer_during_batch(cx) {
+            return;
+        }
         let mut next = self.c.clone();
         let mut changed = false;
         let mut duplicate = None;
@@ -310,6 +417,9 @@ impl Center {
         cx.notify();
     }
     pub(super) fn remove_root(&mut self, idx: usize, w: &mut Window, cx: &mut Cx) {
+        if self.defer_during_batch(cx) {
+            return;
+        }
         let Some(path) = self.c.roots.get(idx).cloned() else {
             return;
         };
@@ -337,25 +447,34 @@ impl Center {
     pub(super) fn select_scope(&mut self, scope: Scope, w: &mut Window, cx: &mut Cx) {
         self.show_page(Page::Library, w, cx);
         let lib = &mut self.library;
+        self.selection.reset();
         lib.scope = scope;
         lib.query.clear();
         lib.input.update(cx, |state, cx| state.set_value("", w, cx));
-        lib.sort = Sort::Folder;
-        lib.desc = false;
+        lib.load_rule(&self.c);
         lib.filter(&self.c, true);
         self.focus.focus(w, cx);
         cx.notify();
     }
     pub(super) fn sort_by(&mut self, sort: Sort, cx: &mut Cx) {
-        let lib = &mut self.library;
-        if lib.sort == sort && lib.desc {
-            lib.sort = Sort::Folder;
-            lib.desc = false;
+        let lib = &self.library;
+        let rule = if lib.sort == sort && lib.desc {
+            crate::domain::catalog::Rule::default()
         } else {
-            lib.desc = lib.sort == sort;
-            lib.sort = sort;
+            crate::domain::catalog::Rule {
+                sort,
+                descending: lib.sort == sort && sort != Sort::Custom,
+            }
+        };
+        self.choose_sort(rule, cx);
+    }
+    pub(super) fn choose_sort(&mut self, rule: crate::domain::catalog::Rule, cx: &mut Cx) {
+        let mut next = self.c.clone();
+        next.catalog.rules.insert(self.library.key(&self.c), rule);
+        if self.commit(next) {
+            self.library.load_rule(&self.c);
+            self.library.filter(&self.c, true);
         }
-        lib.filter(&self.c, true);
         cx.notify();
     }
     pub(super) fn locate(&mut self, w: &mut Window, cx: &mut Cx) {
@@ -400,6 +519,125 @@ mod tests {
     use crate::storage::{Store, library::Track};
     use gpui_kit::{AppContext, Focusable, TestAppContext, base::Root};
 
+    #[test]
+    fn collaboration_counts_each_artist_once_and_keeps_band_names() {
+        let mut track = Track {
+            path: "band.flac".into(),
+            size: 0,
+            modified: 0,
+            tags: Default::default(),
+            search: String::new(),
+        };
+        track.tags.artist = "AC/DC、Tao feat. 北岸 / TAO；北岸; Björk、BJÖRK".into();
+        assert_eq!(
+            super::collections::artists(&track),
+            ["AC/DC", "Tao", "北岸", "Björk"]
+        );
+    }
+
+    #[gpui_kit::test]
+    fn statistics_count_named_collections_but_keep_untagged_tracks_browsable(
+        cx: &mut TestAppContext,
+    ) {
+        use super::Scope;
+        let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, config) = Store::open(temp.path().to_owned()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let view = cx.new(|cx| Center::new(db, config, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        subject.unwrap().update(cx, |s, cx| {
+            let tags = [("A、B、a", ""), ("", ""), ("B", "Live"), ("C", "Live")];
+            let tracks = tags
+                .into_iter()
+                .enumerate()
+                .map(|(id, (artist, album))| Track {
+                    path: temp.path().join(format!("{id}.wav")),
+                    size: 1,
+                    modified: 0,
+                    tags: crate::storage::library::Tags {
+                        artist: artist.into(),
+                        album: album.into(),
+                        ..Default::default()
+                    },
+                    search: String::new(),
+                })
+                .collect();
+            s.library.scope = Scope::Stats;
+            s.accept_scan(
+                Update::Found {
+                    tracks,
+                    pending: 0,
+                    skipped: 0,
+                },
+                cx,
+            );
+            let report = &s.library.report;
+            assert_eq!((report.songs, report.artists, report.albums), (4, 3, 2));
+            assert_eq!(s.library.artists[0].items, [0]);
+            assert_eq!(s.library.albums[0].items, [0, 1]);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn restore_hidden_tracks_refreshes_lists_groups_and_statistics(cx: &mut TestAppContext) {
+        use super::Scope;
+        let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, mut config) = Store::open(temp.path().to_owned()).unwrap();
+        let audio = temp.path().join("one.wav");
+        let data = crate::audio::tests::wav(160);
+        std::fs::write(&audio, &data).unwrap();
+        config.catalog.excluded.insert(audio.clone());
+        config.favorites.insert(audio.clone());
+        config.recent.push(audio.clone());
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let view = cx.new(|cx| Center::new(db, config, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        subject.unwrap().update(cx, |s, cx| {
+            let mut t = Track {
+                path: audio.clone(),
+                size: data.len() as u64,
+                modified: 1,
+                tags: Default::default(),
+                search: String::new(),
+            };
+            t.tags.artist = "A".into();
+            t.tags.album = "B".into();
+            s.accept_scan(
+                Update::Found {
+                    tracks: vec![t],
+                    pending: 0,
+                    skipped: 0,
+                },
+                cx,
+            );
+            assert!(
+                s.library.visible.is_empty()
+                    && s.library.artists.is_empty()
+                    && s.library.albums.is_empty()
+            );
+            assert_eq!(s.library.favorite_count, 0);
+            s.library.scope = Scope::Stats;
+            s.restore_tracks();
+            assert_eq!(s.library.report.songs, 1);
+            assert_eq!(s.library.artists.len(), 1);
+            assert_eq!(s.library.albums.len(), 1);
+            assert_eq!(s.library.favorite_count, 1);
+            for scope in [Scope::All, Scope::Recent, Scope::Favorites] {
+                s.library.scope = scope;
+                s.library.filter(&s.c, true);
+                assert_eq!(s.library.visible, [0]);
+            }
+        });
+        assert_eq!(std::fs::read(audio).unwrap(), data);
+    }
     #[gpui_kit::test]
     fn rescan_rebuilds_sections_once_and_reloads_sidecar_for_unchanged_audio(
         cx: &mut TestAppContext,

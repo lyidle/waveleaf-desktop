@@ -25,13 +25,12 @@ zh-CN	en	ja
 名称已被使用，请更换名称	That name is already taken.	別の名前を入力してください。
 预设配色只能重置	Presets can only be reset.	プリセットはリセットのみ可能です。
 配色文件不能超过 512 KB	Palette files must be 512 KB or smaller.	配色ファイルは 512 KB 以下にしてください。
-请选择听澜配色 JSON 文件	Select a Waveleaf palette JSON file.	Waveleaf の配色 JSON ファイルを選択してください。
+请选择配色 JSON 文件	Select a palette JSON file.	配色 JSON ファイルを選択してください。
 不支持的配色文件	Unsupported palette file.	この配色ファイルには対応していません。
 配色已不存在	Palette no longer exists.	配色はもう存在しません。
 为配色命名	Name this palette	配色に名前を付ける
 我的配色	My palette	自分の配色
 请检查颜色数值	Check your color values.	色の値を確認してください。
-听澜配色	Waveleaf palette	Waveleaf の配色
 配色已导出	Palette exported	配色を書き出しました
 已导出全部配色	All palettes exported	すべての配色を書き出しました
 相同配色已存在	That palette already exists	同じ配色がすでにあります
@@ -59,9 +58,6 @@ zh-CN	en	ja
 创建第一套配色	Create your first palette	最初の配色を作成
 十六进制	Hex value	16 進数
 请检查颜色数值和范围	Check the color values and ranges.	色の値と範囲を確認してください。
-色相 0–360°，饱和度与亮度 0–100%	Hue 0–360°, saturation and brightness 0–100%	色相 0～360°、彩度と明度 0～100%
-各通道范围 0–255	Each channel ranges from 0 to 255	各チャンネル 0～255
-输入六位色值，可包含 #	Enter six hex digits, with or without #	6 桁の色コードを入力（# は任意）
 主要颜色	Primary color	メインカラー
 复制	Copy	コピー
 已复制当前颜色	Color copied	色をコピーしました
@@ -73,3 +69,10 @@ zh-CN	en	ja
 调色板风格	Palette style	配色スタイル
 反转色相	Invert hue	色相を反転
 对比度	Contrast	コントラスト
+使用自动配色	Use automatic color	自動配色を使用
+恢复自动配色	Reset to automatic	自動配色に戻す
+正文颜色	Text color	本文の色
+强调色	Accent	アクセント
+辅助文字	Secondary text	補助テキスト
+选中底色	Selection background	選択時の背景
+页面背景	Page background	ページ背景

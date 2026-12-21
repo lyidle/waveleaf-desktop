@@ -11,13 +11,13 @@ use std::{cell::Cell, rc::Rc};
 type Area = Rc<Cell<Bounds<Pixels>>>;
 pub(super) struct Studio {
     pub(super) draft: Draft,
-    fields: [Entity<InputState>; 3],
+    pub(super) fields: [Entity<InputState>; 3],
     pub(super) editing: Option<String>,
     name: Entity<InputState>,
     group: Option<usize>,
     scroll: ScrollHandle,
     invalid: bool,
-    drag: Option<usize>,
+    drag: Rc<Cell<Option<usize>>>,
     areas: [Area; 3],
 }
 impl Studio {
@@ -26,6 +26,12 @@ impl Studio {
             .update(cx, |v, cx| v.set_placeholder(tr("为配色命名"), w, cx));
     }
     pub(super) fn new(c: &Config, w: &mut Window, cx: &mut Cx) -> Self {
+        cx.observe_window_activation(w, |s, w, _| {
+            if !w.is_window_active() {
+                s.studio.drag.set(None);
+            }
+        })
+        .detach();
         let draft = Draft::from(c);
         let fields = draft
             .seed
@@ -36,6 +42,9 @@ impl Studio {
                 if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
                     let values =
                         std::array::from_fn(|i| view.studio.fields[i].read(cx).value().to_string());
+                    if values == view.studio.draft.seed.values(view.studio.draft.tune.format) {
+                        return;
+                    }
                     if let Some(mut hsb) = Hsb::read(view.studio.draft.tune.format, values) {
                         if hsb.s == 0. && view.studio.draft.tune.format != 1 {
                             hsb.h = view.studio.draft.seed.h;
@@ -59,7 +68,7 @@ impl Studio {
             group: None,
             scroll: ScrollHandle::new(),
             invalid: false,
-            drag: None,
+            drag: Default::default(),
             areas: Default::default(),
         }
     }
@@ -81,10 +90,16 @@ impl Studio {
 }
 impl Center {
     pub(super) fn load_look(&mut self, w: &mut Window, cx: &mut Cx) {
+        let before = self.i;
         self.studio.draft = Draft::from(&self.c);
         self.studio.editing = None;
-        self.studio.drag = None;
+        self.studio.drag.set(None);
         self.preview(w, cx, true);
+        if self.i != before {
+            self.dissolve(w, cx);
+        } else {
+            self.clear_reveal(w);
+        }
     }
     pub(super) fn select_mode(&mut self, mode: u8, w: &mut Window, cx: &mut Cx) {
         if self.studio.draft.mode == mode {
@@ -125,10 +140,14 @@ impl Center {
         self.studio
             .name
             .update(cx, |f, cx| f.set_value(scheme.name.clone(), w, cx));
+        let before = self.i;
         self.studio.editing = Some(old.unwrap_or_default().into());
         self.studio.draft = Draft::scheme(&scheme, self.c.mode);
         self.notice = None;
         self.preview(w, cx, true);
+        if before != self.i {
+            self.dissolve(w, cx);
+        }
     }
     fn update_library(&mut self, c: Config, w: &mut Window, cx: &mut Cx) -> Result<()> {
         self.db.save(&c)?;
@@ -164,37 +183,39 @@ impl Center {
         }
         Ok(())
     }
-    pub(super) fn export_colors(&mut self, name: Option<&str>, cx: &mut Cx) {
+    pub(super) fn export_colors(&mut self, name: Option<&str>, w: &mut Window, cx: &mut Cx) {
         let filename = if name.is_some() {
             "Waveleaf-color.json"
         } else {
             "Waveleaf-colors.json"
         };
-        let Some(file) = rfd::FileDialog::new()
-            .add_filter(tr("听澜配色"), &["json"])
-            .set_file_name(filename)
-            .save_file()
-        else {
-            return;
-        };
-        let result = self.c.colors.export(name, &file);
-        self.report(
-            result,
-            if name.is_some() {
-                tr("配色已导出")
-            } else {
-                tr("已导出全部配色")
+        let name = name.map(str::to_owned);
+        crate::ui::picker::Picker::save(tr("导出配色"), filename).pick(
+            w,
+            cx,
+            move |s, file, _, cx| {
+                let name = name.as_deref();
+                let result = s.c.colors.export(name, &file);
+                s.report(
+                    result,
+                    if name.is_some() {
+                        tr("配色已导出")
+                    } else {
+                        tr("已导出全部配色")
+                    },
+                );
+                cx.notify()
             },
         );
-        cx.notify()
     }
     pub(super) fn import_colors(&mut self, w: &mut Window, cx: &mut Cx) {
-        let Some(files) = rfd::FileDialog::new()
-            .add_filter(tr("听澜配色"), &["json"])
-            .pick_files()
-        else {
-            return;
-        };
+        crate::ui::picker::Picker::open(tr("导入配色"), &["json"]).many(
+            w,
+            cx,
+            |s, files, w, cx| s.merge_palettes(files, w, cx),
+        );
+    }
+    fn merge_palettes(&mut self, files: Vec<std::path::PathBuf>, w: &mut Window, cx: &mut Cx) {
         let mut cfg = self.c.clone();
         let result = (|| -> Result<usize> {
             let mut count = 0;
@@ -230,7 +251,8 @@ impl Center {
                 button("reset-look", tr("还原预设"), "rotate-ccw", i, false).on_click(cx.listener(
                     move |v, _, w, cx| {
                         v.studio.draft = Draft::scheme(&base.scheme(), v.c.mode);
-                        v.preview(w, cx, true)
+                        v.preview(w, cx, true);
+                        v.dissolve(w, cx)
                     },
                 )),
             );
@@ -275,7 +297,7 @@ impl Center {
                 .child(body),
         )
     }
-    fn scheme_row(&self, s: &Scheme, k: usize, cx: &mut Cx) -> Div {
+    fn scheme_row(&self, s: &Scheme, k: usize, cx: &mut Cx) -> Stateful<Div> {
         let i = self.i;
         let selected = s.name == self.c.colors.active;
         let preset = themes::original(&s.name);
@@ -287,7 +309,7 @@ impl Center {
             .child(div().h_full().w(px(18.)).rounded_l(px(8.)).bg(rgb(base)))
             .child(div().h_full().w(px(25.)).bg(rgb(primary)))
             .child(div().h_full().flex_1().rounded_r(px(8.)).bg(rgb(other)));
-        let mut line = list_item(i, selected)
+        let mut line = list_item(("scheme-row", k), i, selected)
             .h(px(52.))
             .px(px(9.))
             .debug_selector(|| format!("scheme-row-{k}"));
@@ -347,7 +369,7 @@ impl Center {
                 )
                 .on_click(cx.listener(move |v, _, w, cx| match action {
                     0 => v.begin_scheme(Some(&name), w, cx),
-                    1 => v.export_colors(Some(&name), cx),
+                    1 => v.export_colors(Some(&name), w, cx),
                     _ => {
                         let prompt = if v.c.colors.active == name {
                             tf("删除「{0}」并切换到默认配色？", &[&name])
@@ -383,6 +405,10 @@ impl Center {
             .child(
                 button("import-color", tr("导入配色"), "upload", i, false)
                     .on_click(cx.listener(|v, _, w, cx| v.import_colors(w, cx))),
+            )
+            .child(
+                button("export-colors", tr("导出全部"), "download", i, false)
+                    .on_click(cx.listener(|v, _, w, cx| v.export_colors(None, w, cx))),
             )
             .child(
                 button("new-color", tr("新增配色"), "plus", i, true)
@@ -421,9 +447,12 @@ impl Center {
             .truncate(),
         );
         let schemes = self.c.colors.items();
+        let scroll = &self.studio.scroll;
+        let mut sticky = None;
+        let mut section = 0;
         let mut list = col()
             .id("scheme-list")
-            .flex_1()
+            .size_full()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.studio.scroll)
@@ -437,7 +466,39 @@ impl Center {
                 .enumerate()
                 .filter(|(_, s)| themes::original(&s.name).map_or(3, |p| p.group) == g)
                 .collect::<Vec<_>>();
-            let mut block = list_card(i).child(list_title(tr(label), rows.len(), i));
+
+            let heading = tr(label);
+            // Bounds include the card's original insets. Push the sticky
+            // title out with its card and mask the rows under both corners.
+            if let Some(bounds) = scroll.bounds_for_item(section) {
+                let top = scroll.bounds().top() - scroll.offset().y;
+                if top > bounds.top() && top < bounds.bottom() {
+                    sticky = Some(
+                        div()
+                            .absolute()
+                            .top((bounds.bottom() - top - px(44.)).min(px(0.)))
+                            .left_0()
+                            .right_0()
+                            .h(px(44.))
+                            .bg(rgb(i.bg))
+                            .block_mouse_except_scroll()
+                            .child(
+                                col()
+                                    .size_full()
+                                    .rounded_t(px(13.))
+                                    .border_x_1()
+                                    .border_t_1()
+                                    .border_color(rgb(i.border))
+                                    .bg(rgb(i.card))
+                                    .px(px(9.))
+                                    .pt(px(9.))
+                                    .child(list_title(heading, rows.len(), i)),
+                            ),
+                    );
+                }
+            }
+            section += 1;
+            let mut block = list_card(i).child(list_title(heading, rows.len(), i));
             if rows.is_empty() {
                 block = block.child(
                     action(
@@ -464,7 +525,15 @@ impl Center {
             .child(head)
             .child(modes)
             .child(groups)
-            .child(list)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(list)
+                    .children(sticky),
+            )
     }
 }
 

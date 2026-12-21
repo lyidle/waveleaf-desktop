@@ -5,11 +5,16 @@ use gpui_kit::{App, Global, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::Arc;
 use tray_icon::{
-    TrayIcon, TrayIconBuilder, TrayIconEvent,
+    TrayIcon, TrayIconBuilder,
     menu::{Icon, IconMenuItem, Menu, MenuEvent, PredefinedMenuItem},
 };
 
+mod flyout;
+#[cfg(all(feature = "qa", debug_assertions))]
+pub(in crate::ui) use flyout::capture;
+
 struct Tray {
+    playback: std::cell::Cell<(bool, bool, bool)>,
     icon: TrayIcon,
     send: async_channel::Sender<Action>,
     buttons: Vec<(Action, IconMenuItem)>,
@@ -101,8 +106,8 @@ pub(super) fn install(cx: &mut App, dispatch: impl Fn(Action, &mut App) + 'stati
         let icon = TrayIconBuilder::new()
             .with_icon(icon)
             .with_menu(Box::new(popup))
-            .with_menu_on_left_click(cfg!(target_os = "macos"))
-            .with_menu_on_right_click(true)
+            .with_menu_on_left_click(false)
+            .with_menu_on_right_click(false)
             .with_tooltip(name())
             .build()?;
         Ok((icon, buttons))
@@ -116,25 +121,12 @@ pub(super) fn install(cx: &mut App, dispatch: impl Fn(Action, &mut App) + 'stati
         }
     };
     cx.set_global(Tray {
+        playback: std::cell::Cell::default(),
         icon,
         send: send.clone(),
         buttons,
     });
-    TrayIconEvent::set_event_handler(Some(move |event| {
-        #[cfg(windows)]
-        if matches!(
-            event,
-            TrayIconEvent::Click {
-                button: tray_icon::MouseButton::Left,
-                button_state: tray_icon::MouseButtonState::Up,
-                ..
-            }
-        ) {
-            let _ = send.try_send(Action::Open);
-        }
-        #[cfg(not(windows))]
-        let _ = event;
-    }));
+    flyout::install(cx, send);
     cx.spawn(async move |cx| {
         while let Ok(action) = recv.recv().await {
             cx.update(|cx| dispatch(action, cx));
@@ -163,6 +155,7 @@ pub(super) fn playback(playing: bool, muted: bool, has_track: bool, cx: &App) {
     let Some(tray) = cx.try_global::<Tray>() else {
         return;
     };
+    tray.playback.set((playing, muted, has_track));
     for (action, item) in &tray.buttons {
         let (title, path) = match action {
             Action::Play if playing => (tr("暂停"), "pause"),
@@ -243,4 +236,41 @@ pub(super) fn show(w: &Window, cx: &App) {
     }
     cx.activate(true);
     w.activate_window();
+}
+
+/// Covered windows still count as shown. GPUI's occlusion flag alone
+/// cannot distinguish a covered window from a hidden or minimized one.
+pub(super) fn shown(w: &Window) -> bool {
+    match HasWindowHandle::window_handle(w).ok().map(|h| h.as_raw()) {
+        #[cfg(windows)]
+        Some(RawWindowHandle::Win32(handle)) => {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+            let hwnd = handle.hwnd.get() as _;
+            // Both queries use the live window owned by the foreground thread.
+            unsafe { IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 }
+        }
+        #[cfg(target_os = "macos")]
+        Some(RawWindowHandle::AppKit(handle)) => {
+            use objc2::{msg_send, runtime::AnyObject};
+            unsafe {
+                let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+                let window: *mut AnyObject = msg_send![view, window];
+                if window.is_null() {
+                    return false;
+                }
+                let visible: bool = msg_send![window, isVisible];
+                let minimized: bool = msg_send![window, isMiniaturized];
+                visible && !minimized
+            }
+        }
+        _ => w.is_visible(),
+    }
+}
+
+pub(super) fn set_shown(w: &Window, show_window: bool, cx: &App) {
+    if show_window {
+        show(w, cx)
+    } else if !hide(w, cx) {
+        w.minimize_window()
+    }
 }

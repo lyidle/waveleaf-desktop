@@ -1,0 +1,52 @@
+zh-CN	en	ja
+请选择文件位置	Choose where to save the file.	保存先を選択してください。
+请选择日志目录以外的位置	Choose a location outside the log folder.	ログフォルダ以外の保存先を選択してください。
+全部配置	All settings	すべての設定
+导出配置	Export settings	設定を書き出す
+请选择其他文件	Choose a different file.	別のファイルを選択してください。
+配置已导出	Settings exported	設定を書き出しました
+导入配置	Import settings	設定を読み込む
+将替换当前的{0}，其他配置保持不变。	This replaces {0} only. All other settings stay as they are.	「{0}」を置き換えます。他の設定は変わりません。
+配置已导入	Settings imported	設定を読み込みました
+也将本机的登录启动方式改为“{0}”？	Also change launch at login on this device to “{0}”?	このデバイスのログイン時の起動方法も「{0}」に変更しますか？
+导入与导出	Import & export	読み込みと書き出し
+本机存储	Local storage	ローカル保存
+导入	Import	読み込む
+存储与迁移	Storage & migration	保存と移行
+导出配色	Export palette	配色を書き出す
+桌面歌词	Desktop lyrics	デスクトップ歌詞
+播放器歌词	Player lyrics	プレーヤーの歌詞
+歌词配色	Lyrics palettes	歌詞の配色
+歌单	Playlists	プレイリスト
+文件不是对应的听澜配置	This is not a matching Waveleaf settings file.	対応する Waveleaf の設定ファイルではありません。
+导入{0}	Import {0}	{0}を読み込む
+导出全部{0}	Export all {0}	{0}をすべて書き出す
+将替换设置、音乐库路径、歌单与收听记录，并重新扫描。音乐文件不会改动。	Replace settings, library paths, playlists and listening history, then rescan. Your music files will stay in place.	設定、ライブラリのパス、プレイリスト、再生履歴を置き換えて再スキャンします。音楽ファイルは変更しません。
+将合并所选内容。重复项会跳过，同名但内容不一致时取消本次导入。	Merge the selection. Identical items are skipped. If two items share a name but differ in content, the entire import is canceled.	選択した内容を統合します。重複項目はスキップし、同名で内容が異なる場合は読み込み全体を中止します。
+备份配置、迁移数据或管理本机日志。	Back up settings, move data or manage local logs.	設定のバックアップ、データの移行、端末のログ管理を行います。
+运行日志	Activity log	動作ログ
+语言、播放设备、音量、播放方式和窗口行为。	Language, device, volume, play mode and window behavior.	言語、再生デバイス、音量、再生モード、ウインドウの動作。
+主题配色	Theme colors	テーマカラー
+单项配色可在外观设置中导出。	Export individual palettes from Appearance.	「外観設定」で個別に配色を書き出せます。
+包含应用内和全局快捷键。	App and global shortcuts.	アプリ内とグローバルのショートカット。
+包含窗口行为、同步偏移、两套排版和配色。	Window behavior, timing offset, both layouts and colors.	ウインドウの動作、同期のずれ、2 種類のレイアウトと配色。
+自定义的桌面歌词配色。	Custom desktop lyrics palettes.	デスクトップ歌詞のカスタム配色。
+字号、行距、显示内容和位置。	Font size, spacing, content and position.	文字サイズ、行間、表示内容、位置。
+只保存歌曲路径，不复制音乐文件。	Only track paths are saved. Audio files are not copied.	曲のパスだけを保存します。音楽ファイルはコピーしません。
+含音乐库路径、歌单和收听记录，不含音频、索引或日志。	Includes library paths, playlists and listening history. Excludes audio, indexes and logs.	ライブラリのパス、プレイリスト、再生履歴を含みます。音楽ファイル、索引、ログは含みません。
+刷新	Refresh	更新
+导出日志	Export logs	ログを書き出す
+日志已导出	Logs exported	ログを書き出しました
+清理日志	Clear logs	ログを消去
+清空本机运行与异常记录？	Clear activity and crash logs on this device?	このデバイスの動作ログと障害記録を消去しますか？
+日志已清理	Logs cleared	ログを消去しました
+显示最近 40 条。导出包含轮换日志，不记录歌名、歌词或音乐路径。	Showing the last 40 entries. Exports include rotated logs. Track names, lyrics and music paths are omitted.	最新 40 件を表示します。書き出しには過去のログも含みます。曲名、歌詞、音楽パスは記録しません。
+暂无记录	No entries yet	まだ記録がありません
+日志目录已重定向	The log folder was redirected.	ログフォルダがリダイレクトされています。
+日志文件已重定向	The log file was redirected.	ログファイルがリダイレクトされています。
+已读取部分时长	Partial duration	一部の再生時間のみ取得
+已隐藏 {0} 首。恢复后，在曲库中找到的歌曲会重新显示。	{0} hidden. Restoring shows any tracks still available in the library.	{0} 曲が非表示です。復元すると、ライブラリにある曲を再表示します。
+从全部歌曲移除的项目可在这里恢复。	Restore tracks removed from All tracks here.	「すべての曲」から外した曲をここで復元できます。
+隐藏的歌曲	Hidden tracks	非表示の曲
+全部恢复	Restore all	すべて復元
+已恢复隐藏的歌曲	Hidden tracks restored	非表示の曲を復元しました

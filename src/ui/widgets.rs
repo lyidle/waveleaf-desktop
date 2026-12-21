@@ -49,8 +49,11 @@ pub(super) fn list_title(label: impl Into<SharedString>, count: usize, i: Ink) -
         .child(text(count.to_string(), 12., i.sub).flex_shrink_0())
         .child(grow())
 }
-pub(super) fn list_item(i: Ink, selected: bool) -> Div {
+pub(super) fn list_item(id: impl Into<ElementId>, i: Ink, selected: bool) -> Stateful<Div> {
     row()
+        .id(id)
+        .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
+        .on_hover(|_, w, _| w.refresh())
         .min_w_0()
         .w_full()
         .h(px(56.))
@@ -59,10 +62,16 @@ pub(super) fn list_item(i: Ink, selected: bool) -> Div {
         .gap(px(6.))
         .flex_shrink_0()
         .bg(rgb(if selected { i.tint } else { i.card }))
-        .hover(move |v| v.bg(rgb(if selected { i.tint } else { i.bg })))
+        .hover(move |v| {
+            v.bg(rgb(if selected {
+                blend(i.tint, i.accent, 8)
+            } else {
+                i.bg
+            }))
+        })
 }
 
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 /// Share the same outside-click and activation behavior in the workspace
 /// and the installer. Capture only for the active field, before another
 /// control (e.g. the draggable title bar) can consume the pointer press.
@@ -106,7 +115,7 @@ impl RenderOnce for TextField {
                 }
             });
         }
-        let input = Input::new(&self.state)
+        let input = crate::ui::popup::field(&self.state)
             .cleanable(self.search)
             .focus_bordered(w.is_window_active());
         let input = if let Some((label, readonly)) = self.path {

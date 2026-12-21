@@ -1,0 +1,60 @@
+zh-CN	en	ja
+晨雾	Morning mist	朝霧
+浅滩	Shallows	浅瀬
+落日	Sunset	夕日
+樱花	Cherry blossom	桜
+桌面歌词设置或配色名称无效	Invalid desktop lyrics settings or palette name.	デスクトップ歌詞の設定または配色名が無効です。
+音量调节	Volume	音量調整
+隐藏桌面歌词	Hide desktop lyrics	デスクトップ歌詞を隠す
+显示桌面歌词	Show desktop lyrics	デスクトップ歌詞を表示
+歌词样式	Lyrics style	歌詞スタイル
+取消固定播放器	Unpin player	プレーヤーの固定を解除
+固定播放器	Pin player	プレーヤーを固定
+队列为空	Queue is empty	キューは空です
+字号	Font size	文字サイズ
+歌词间距	Line spacing	歌詞の行間
+水平偏移	Horizontal offset	水平位置
+垂直偏移	Vertical offset	垂直位置
+歌词位置	Alignment	歌詞の位置
+靠左	Left	左
+居中	Center	中央
+靠右	Right	右
+显示翻译	Show translation	翻訳を表示
+显示罗马音	Show romanization	ローマ字を表示
+恢复默认设置	Reset to defaults	初期設定に戻す
+减少	Decrease	減らす
+增加	Increase	増やす
+锁定位置并启用鼠标穿透	Lock position and pass clicks through	位置を固定してクリックを透過
+歌词跟随播放进度，锁定后可在此处解锁。	Lyrics follow playback. Return here to unlock the window.	歌詞は再生に同期します。ロックはここで解除できます。
+窗口与同步	Window & sync	ウインドウと同期
+排版与字体	Layout & font	レイアウトとフォント
+灯火落在水面上	City lights rest on the water	水面に灯りが揺れる
+晚风掠过安静的湖岸	A breeze stirs the quiet shore	静かな湖畔を夜風が渡る
+窗口行为	Window behavior	ウインドウの動作
+窗口置顶	Keep on top	常に手前に表示
+始终显示阴影背景	Always show shaded background	背景の影を常に表示
+全屏时自动隐藏	Hide in full screen	フルスクリーン時に隠す
+暂停时自动隐藏	Hide when paused	一時停止時に隠す
+逐字效果	Word highlighting	文字ごとに色を変える
+记住锁定状态	Remember lock state	ロック状態を記憶
+歌词同步	Lyrics sync	歌詞の同期
+时间偏移（毫秒）	Timing offset (ms)	時間のずれ（ミリ秒）
+正值提前，负值延后。播放器和桌面歌词同时生效。	Positive values advance the lyrics, negative values delay them. Applies to the player and desktop.	正の値で早め、負の値で遅らせます。プレーヤーとデスクトップの両方に反映されます。
+默认字体	Default font	既定のフォント
+字体	Font	フォント
+不透明度（%）	Opacity (%)	不透明度（%）
+行距	Line spacing	行間
+描边深度	Outline width	縁取りの太さ
+对齐方式	Alignment	配置
+阶梯式	Staggered	階段状
+描边阴影	Outline shadow	縁取りの影
+双行显示	Two lines	2 行表示
+已唱颜色	Sung text	再生済みの色
+未唱颜色	Upcoming text	未再生の色
+描边颜色	Outline	縁取り色
+阴影颜色	Shadow	影の色
+当前配色	Current palette	現在の配色
+保存为新配色	Save as palette	新しい配色として保存
+移除此配色？当前显示效果会保留。	Remove this palette? Your current appearance will be kept.	この配色を削除しますか？現在の表示は維持されます。
+配色名称	Palette name	配色名
+等待播放	Waiting for playback	再生待ち

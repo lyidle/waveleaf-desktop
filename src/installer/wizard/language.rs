@@ -4,7 +4,6 @@ use crate::i18n::{self, Language};
 use gpui_kit::component::{
     Disableable, Sizable,
     button::{Button, ButtonCustomVariant, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
 };
 
 pub(super) fn title() -> &'static str {
@@ -43,19 +42,27 @@ impl Wizard {
             return button.disabled(true).into_any_element();
         }
         button
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |mut menu, _, _| {
-                menu = menu.min_w(px(152.)).max_h(px(280.)).scrollable(true);
-                for language in Language::ALL {
-                    let weak = target.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(language.label())
-                            .checked(language == selected)
-                            .on_click(move |_, w, cx| {
+            .on_click(move |e, w, cx| {
+                let mut anchor = e.position();
+                anchor.x -= px(178.);
+                anchor.y += px(18.);
+                let items = Language::ALL
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, language)| {
+                        let weak = target.clone();
+                        ui::popup::Item::new(
+                            format!("setup-locale-{n}"),
+                            "languages",
+                            language.label(),
+                            move |w, cx| {
                                 let _ = weak.update(cx, |s, cx| s.select_language(language, w, cx));
-                            }),
-                    );
-                }
-                menu
+                            },
+                        )
+                        .checked(language == selected)
+                    })
+                    .collect();
+                ui::popup::open(anchor, items, ink.menu(), w, cx);
             })
             .into_any_element()
     }

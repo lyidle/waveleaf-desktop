@@ -268,14 +268,15 @@ impl Wizard {
         }
         let choose = path_field::choose(button_id, i).on_click(cx.listener(move |s, _, w, cx| {
             let input = s.inputs.get(slot);
-            if let Some(dir) = path_field::pick(slot.picker(), input, cx) {
+            path_field::picker(slot.picker(), input, cx).pick(w, cx, move |s, dir, w, cx| {
+                let input = s.inputs.get(slot);
                 path_field::set(input, &dir, w, cx);
                 s.error = s
                     .normalize(slot, w, cx)
                     .err()
                     .map(|e| crate::i18n::user_error(&e));
                 cx.notify();
-            }
+            });
         }));
         col().gap(px(5.)).child(heading).child(
             row()
@@ -351,10 +352,8 @@ mod tests {
         let program = parent.join("Waveleaf");
         let data = parent.join("Waveleaf Data");
         let spec = Install {
-            dir: root.join("Waveleaf"),
             data: Some(root.join("Waveleaf Data")),
-            desktop: false,
-            menu: false,
+            ..Install::fresh(root.join("Waveleaf"))
         };
         cx.update(gpui_kit::init);
         let mut subject = None;
@@ -373,6 +372,23 @@ mod tests {
         cx.simulate_resize(size(px(714.), px(539.)));
         cx.simulate_scale_factor_change(1.5);
         cx.run_until_parked();
+        if cfg!(windows) {
+            view.read_with(cx, |s, _| assert!(s.spec.desktop && s.spec.menu));
+            for (id, expected) in [
+                ("shortcut-true", (false, true)),
+                ("shortcut-false", (false, false)),
+                ("shortcut-true", (true, false)),
+                ("shortcut-false", (true, true)),
+                ("shortcut-true", (false, true)),
+            ] {
+                let b = cx.debug_bounds(id).unwrap();
+                cx.simulate_click(b.center(), Default::default());
+                cx.run_until_parked();
+                view.read_with(cx, |s, _| {
+                    assert_eq!((s.spec.desktop, s.spec.menu), expected)
+                });
+            }
+        }
         let paste = if cfg!(target_os = "macos") {
             "cmd-a cmd-v"
         } else {
@@ -423,6 +439,7 @@ mod tests {
         cx.update(|w, cx| {
             view.update(cx, |s, cx| {
                 assert!(s.step == Step::Options);
+                assert_eq!((s.spec.desktop, s.spec.menu), (false, cfg!(windows)));
                 assert_eq!(
                     s.inputs.program.read(cx).value().as_str(),
                     program.to_string_lossy()

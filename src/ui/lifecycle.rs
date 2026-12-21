@@ -139,10 +139,10 @@ impl Center {
     }
 
     fn request_exit(&mut self, w: &mut Window, cx: &mut Cx) {
-        if self.setting_busy {
+        if self.setting_busy || self.defer_during_batch(cx) {
             return;
         }
-        if let Err(error) = self.db.flush() {
+        if let Err(error) = self.flush_playback() {
             // Keep a way out even if the settings directory stays unavailable.
             ask(
                 tr(NAME),

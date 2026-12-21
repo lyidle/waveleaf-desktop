@@ -99,12 +99,15 @@ impl Install {
             base.home_dir().join("Applications")
         }
         .join("Waveleaf");
-        Ok(Self {
+        Ok(Self::fresh(dir))
+    }
+    fn fresh(dir: PathBuf) -> Self {
+        Self {
             dir,
             data: None,
-            desktop: false,
+            desktop: cfg!(windows),
             menu: cfg!(windows),
-        })
+        }
     }
     fn data_anchor(&self) -> Result<PathBuf> {
         self.data
@@ -171,6 +174,13 @@ pub(super) fn installed_location(home: &Path) -> Result<Option<storage::Location
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_install_defaults_to_both_windows_shortcuts() -> Result<()> {
+        let spec = Install::suggested()?;
+        assert_eq!((spec.desktop, spec.menu), (cfg!(windows), cfg!(windows)));
+        Ok(())
+    }
+
     #[test]
     fn suggested_paths_use_native_separators() -> Result<()> {
         let spec = Install::suggested()?;

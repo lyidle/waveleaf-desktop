@@ -22,11 +22,38 @@ use std::{
 
 type SourceFile = Decoder<BufReader<File>>;
 
+/// Only open and decode failures describe the source file. Keep output
+/// routing and seeking errors out of the library's unavailable count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadFailure {
+    Open,
+    Decode,
+    Seek,
+    Output(&'static str),
+}
+
+impl LoadFailure {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Open => "无法打开歌曲，请检查文件位置和权限",
+            Self::Decode => "无法解码这首歌，请检查文件格式或完整性",
+            Self::Seek => "这首歌无法跳转到指定位置",
+            Self::Output(message) => message,
+        }
+    }
+    pub fn is_file(self) -> bool {
+        matches!(self, Self::Open | Self::Decode)
+    }
+}
+
 pub enum State {
     Devices(Devices),
     Route {
         name: String,
         muted: Option<bool>,
+        rate: u32,
+        channels: u16,
+        format: rodio::cpal::SampleFormat,
     },
     Selected(Result<String, &'static str>),
     Interrupted {
@@ -42,9 +69,12 @@ pub enum State {
         position: u64,
         paused: bool,
     },
-    Paused(bool),
+    Paused {
+        on: bool,
+        position: u64,
+    },
     Ended,
-    Error(&'static str),
+    Error(LoadFailure),
 }
 pub struct Event {
     pub id: u64,
@@ -107,10 +137,9 @@ impl Audio {
     }
 }
 
-fn source(path: &Path, offset: u64) -> Result<SourceFile, &'static str> {
-    let file = File::open(path).map_err(|_| "无法打开歌曲，请检查文件位置和权限")?;
-    let mut source =
-        Decoder::try_from(file).map_err(|_| "无法解码这首歌，请检查文件格式或完整性")?;
+fn source(path: &Path, offset: u64) -> Result<SourceFile, LoadFailure> {
+    let file = File::open(path).map_err(|_| LoadFailure::Open)?;
+    let mut source = Decoder::try_from(file).map_err(|_| LoadFailure::Decode)?;
     let target = Duration::from_millis(offset);
     if offset > 0 && source.try_seek(target).is_err() {
         // Some truncated FLACs still have valid audio, but an unusable seek
@@ -119,17 +148,15 @@ fn source(path: &Path, offset: u64) -> Result<SourceFile, &'static str> {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("flac"))
         {
-            return Err("这首歌无法跳转到指定位置");
+            return Err(LoadFailure::Seek);
         }
-        let file = File::open(path).map_err(|_| "无法打开歌曲，请检查文件位置和权限")?;
+        let file = File::open(path).map_err(|_| LoadFailure::Open)?;
         source = Decoder::builder()
             .with_data(BufReader::new(file))
             .with_seekable(false)
             .build()
-            .map_err(|_| "无法解码这首歌，请检查文件格式或完整性")?;
-        source
-            .try_seek(target)
-            .map_err(|_| "这首歌无法跳转到指定位置")?;
+            .map_err(|_| LoadFailure::Decode)?;
+        source.try_seek(target).map_err(|_| LoadFailure::Seek)?;
     }
     Ok(source)
 }
@@ -175,7 +202,7 @@ impl Active {
 
     fn reroute(&mut self, output: &Output) -> Result<(), &'static str> {
         let position = self.position();
-        let decoder = source(&self.path, position)?;
+        let decoder = source(&self.path, position).map_err(LoadFailure::message)?;
         let player = Sink::connect_new(output.sink.mixer());
         player.set_volume(self.player.volume());
         if self.player.is_paused() {
@@ -244,7 +271,9 @@ fn run(
         #[cfg(windows)]
         if apartment.is_err() {
             match command {
-                Ok(Command::Load { id, .. }) => notify(id, State::Error(output::NO_DEVICE)),
+                Ok(Command::Load { id, .. }) => {
+                    notify(id, State::Error(LoadFailure::Output(output::NO_DEVICE)))
+                }
                 Ok(Command::Select(_)) => notify(0, State::Selected(Err(output::NO_DEVICE))),
                 Ok(Command::Devices) => notify(0, State::Devices(Devices::default())),
                 _ => {}
@@ -328,6 +357,9 @@ fn run(
                     continue;
                 };
                 if a.player.empty() {
+                    // The final sampler tick may never arrive for a clip shorter
+                    // than 200 ms or for a file with inaccurate duration metadata.
+                    notify(a.id, State::Position(a.position()));
                     notify(a.id, State::Ended);
                     active = None;
                 } else {
@@ -350,7 +382,13 @@ fn run(
                     } else {
                         a.player.play();
                     }
-                    notify(a.id, State::Paused(on));
+                    notify(
+                        a.id,
+                        State::Paused {
+                            on,
+                            position: a.position(),
+                        },
+                    );
                 }
             }
             Ok(Command::Load {
@@ -367,14 +405,14 @@ fn run(
                 if offset == 0 || active.as_ref().is_some_and(|a| a.path != path) {
                     active = None;
                 }
-                let load = || {
+                let load = || -> Result<(), LoadFailure> {
                     let decoder = source(&path, offset)?;
                     let duration = decoder
                         .total_duration()
                         .map(|d| d.as_millis() as u64)
                         .unwrap_or(0);
                     if device.is_none() {
-                        device = Some(routes.resume(&preference)?);
+                        device = Some(routes.resume(&preference).map_err(LoadFailure::Output)?);
                     }
                     if latest.load(Ordering::Relaxed) != id {
                         return Ok(());
@@ -404,7 +442,7 @@ fn run(
                         if !alive {
                             device = None;
                         }
-                        notify(id, a.failed_seek(id, alive, msg));
+                        notify(id, a.failed_seek(id, alive, msg.message()));
                     } else {
                         notify(id, State::Error(msg));
                     }

@@ -154,6 +154,9 @@ impl Output {
         State::Route {
             name: self.name.clone(),
             muted: self.muted,
+            rate: self.sink.config().sample_rate(),
+            channels: self.sink.config().channel_count(),
+            format: self.sink.config().sample_format(),
         }
     }
 
@@ -214,14 +217,13 @@ impl Output {
         }
         self.checked = std::time::Instant::now();
         // Follow the default on a worker, without polling when idle/paused.
-        if automatic && default_device().is_some_and(|d| !same_endpoint(&d, &self.endpoint)) {
-            return true;
-        }
+        let changed =
+            automatic && default_device().is_some_and(|d| !same_endpoint(&d, &self.endpoint));
         #[cfg(windows)]
-        if let Ok(Some(session)) = meter::current() {
+        if !changed && let Ok(Some(session)) = meter::current() {
             self.muted = Some(session.muted);
         }
-        false
+        changed
     }
 }
 

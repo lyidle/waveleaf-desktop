@@ -1,5 +1,6 @@
 //! Single-line folder editors shared by General and the setup wizard.
 use super::*;
+use crate::ui::popup::MenuHint as _;
 use gpui_kit::component::{input::InputState, tooltip::Tooltip};
 use std::path::{Component, Path, PathBuf};
 
@@ -44,7 +45,7 @@ pub(crate) fn field(
         .control(id)
         .flex_1()
         .min_w_0()
-        .tooltip(move |w, cx| {
+        .menu_hint(move |w, cx| {
             Tooltip::new(value.read(cx).value())
                 .max_w(px(550.))
                 .whitespace_normal()
@@ -59,12 +60,10 @@ pub(crate) fn choose(id: &'static str, i: Ink) -> Stateful<Div> {
         .focus_visible(move |v| v.border_color(rgb(i.accent)))
 }
 
-pub(crate) fn pick(title: &'static str, input: &Entity<InputState>, cx: &App) -> Option<PathBuf> {
-    let mut dialog = rfd::FileDialog::new().set_title(title);
-    if let Ok(path) = parse(&input.read(cx).value())
-        && let Some(dir) = path.ancestors().find(|dir| dir.is_dir())
-    {
-        dialog = dialog.set_directory(dir);
-    }
-    dialog.pick_folder()
+pub(crate) fn picker(
+    title: &'static str,
+    input: &Entity<InputState>,
+    cx: &App,
+) -> super::picker::Picker {
+    super::picker::Picker::folder(title).at(input.read(cx).value().as_str())
 }

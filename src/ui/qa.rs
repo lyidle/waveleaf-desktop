@@ -7,6 +7,15 @@ pub(crate) fn dest() -> PathBuf {
     static DEST: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DEST.get_or_init(|| {
         let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/qa");
+        let base = match std::env::var("WAVELEAF_QA_RUN") {
+            Ok(run)
+                if !run.is_empty()
+                    && run.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') =>
+            {
+                base.join(run)
+            }
+            _ => base,
+        };
         match crate::i18n::tag() {
             "zh-CN" => base,
             tag => base.join(tag),
@@ -89,7 +98,7 @@ pub(super) fn measure(item: Stateful<Div>, id: SharedString) -> Stateful<Div> {
             .insert(id.to_string(), bounds);
     })
 }
-fn press(w: &mut Window, cx: &mut App, id: &str) {
+pub(crate) fn press(w: &mut Window, cx: &mut App, id: &str) {
     let b = cx
         .global::<Positions>()
         .0
@@ -115,6 +124,9 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
         .map(PathBuf::from)
         .expect("set WAVELEAF_TEST_MUSIC");
     cx.spawn_in(w, async move |view, cx| {
+        cx.update(|_, cx| super::tray::capture(dest(), cx))
+            .unwrap()
+            .await;
         for name in [
             "empty",
             "general",
@@ -126,8 +138,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "all",
             "playing",
             "expanded",
+            "lyric-panel",
+            "lyric-close",
             "collapsed",
             "paused",
+            "desktop-open",
+            "desktop-locked",
+            "desktop-unlocked",
+            "desktop-close",
             "seek",
             "resume",
             "next",
@@ -137,12 +155,31 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "all",
             "rapid",
             "dark",
+            "volume-panel",
             "volume",
             "volume-zero",
+            "output-flyout",
+            "flyout-away",
             "filter",
             "clear",
+            "track-menu",
+            "track-details",
+            "selection",
+            "artists",
+            "albums",
+            "album-sort",
+            "statistics",
+            "return-all",
+            "queue-panel",
+            "queue-close",
             "compact",
             "general",
+            "desk-settings",
+            "desk-layout",
+            "desk-palettes",
+            "keys",
+            "storage",
+            "activity",
             "appearance",
             "picker",
             "picker-dark",
@@ -156,6 +193,95 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "about",
         ] {
             match name {
+                "desktop-open" | "desktop-close" => {
+                    cx.update(|w, cx| press(w, cx, "desktop-lyrics")).unwrap()
+                }
+                "desktop-locked" | "desktop-unlocked" => view
+                    .update(cx, |s, cx| {
+                        let d = &mut s.c.desktop;
+                        d.always_bg = true;
+                        d.locked = name == "desktop-locked";
+                        d.topmost = !d.locked;
+                        d.mode = if d.locked { 2 } else { 1 };
+                        d.layouts[1].size = 44;
+                        d.layouts[1].roman = true;
+                        d.layouts[1].align = crate::domain::lyrics::Align::Stagger;
+                        cx.notify();
+                    })
+                    .unwrap(),
+                "output-flyout" | "flyout-away" => {
+                    cx.update(|w, cx| {
+                        let target = if name == "output-flyout" {
+                            cx.global::<Positions>().0["devices"].center()
+                        } else {
+                            point(px(311.), px(90.))
+                        };
+                        w.simulate_mouse_move(target, cx);
+                    })
+                    .unwrap();
+                }
+                "track-menu" => cx
+                    .update(|w, cx| {
+                        let position = cx.global::<Positions>().0["song-0"].center();
+                        w.simulate_mouse_move(position, cx);
+                        w.dispatch_event(
+                            PlatformInput::MouseDown(MouseDownEvent {
+                                button: MouseButton::Right,
+                                position,
+                                click_count: 1,
+                                first_mouse: false,
+                                modifiers: Default::default(),
+                            }),
+                            cx,
+                        );
+                        w.dispatch_event(
+                            PlatformInput::MouseUp(MouseUpEvent {
+                                button: MouseButton::Right,
+                                position,
+                                click_count: 1,
+                                modifiers: Default::default(),
+                            }),
+                            cx,
+                        );
+                    })
+                    .unwrap(),
+                "selection" => cx
+                    .update(|w, cx| {
+                        assert!(w.has_active_dialog(cx));
+                        w.close_dialog(cx);
+                        w.draw(cx).clear(cx);
+                    })
+                    .unwrap(),
+                "artists" | "albums" | "statistics" | "return-all" | "track-details"
+                | "queue-panel" | "queue-close" | "lyric-panel" | "lyric-close" | "album-sort"
+                | "desk-settings" | "keys" | "storage" => {
+                    let id = match name {
+                        "artists" => "nav-3",
+                        "albums" => "nav-4",
+                        "statistics" => "nav-5",
+                        "return-all" => "nav-0",
+                        "album-sort" => "sort-options",
+                        "queue-panel" => "queue",
+                        "lyric-panel" => "lyric-style",
+                        "track-details" => "menu-details",
+                        "desk-settings" => "open-captions",
+                        "keys" => "open-keyboard",
+                        "storage" => "open-hard-drive",
+                        _ => "close-player-panel",
+                    };
+                    cx.update(|w, cx| press(w, cx, id)).unwrap();
+                }
+                "desk-layout" | "desk-palettes" | "activity" => view
+                    .update(cx, |s, cx| {
+                        if name == "activity" {
+                            s.storage_tab = 2;
+                            s.load_diagnostics(cx);
+                        } else {
+                            s.desk.tab = if name == "desk-layout" { 1 } else { 2 };
+                        }
+                        cx.notify();
+                    })
+                    .unwrap(),
                 "general" | "expanded" | "collapsed" => {
                     let id = if name == "general" {
                         "settings"
@@ -244,11 +370,25 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     };
                     cx.update(|w, cx| press(w, cx, id)).unwrap();
                 }
-                "seek" | "volume" | "custom" | "saved" | "favorites" | "all" => {
+                "custom" => {
+                    view.update_in(cx, |s, w, cx| {
+                        s.studio.fields[0].update(cx, |entry, cx| {
+                            entry.focus(w, cx);
+                            entry.replace_text_in_range(
+                                Some(0..entry.value().len()),
+                                "#059669",
+                                w,
+                                cx,
+                            );
+                        });
+                    })
+                    .unwrap();
+                }
+                "seek" | "volume" | "volume-panel" | "saved" | "favorites" | "all" => {
                     let id = match name {
                         "seek" => "timeline",
                         "volume" => "volume",
-                        "custom" => "quick-3",
+                        "volume-panel" => "volume-button",
                         "saved" => "save-look",
                         "favorites" => "nav-1",
                         _ => "nav-0",
@@ -326,7 +466,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                                     .presentation()
                                     .placeholder()
                                     .as_str(),
-                                tr("搜索歌曲、歌手、专辑")
+                                tr("搜索歌曲、艺术家、专辑")
                             );
                         }
                     })
@@ -345,6 +485,18 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 }
                 _ => {}
             }
+            if name == "selection" {
+                cx.background_executor()
+                    .timer(Duration::from_millis(340))
+                    .await;
+                cx.update(|w, cx| {
+                    for id in ["batch", "song-0", "song-1"] {
+                        w.draw(cx).clear(cx);
+                        press(w, cx, id);
+                    }
+                })
+                .unwrap();
+            }
             for delay in if name == "library" || name == "playing" {
                 vec![300, 390, 790, 600]
             } else {
@@ -361,7 +513,29 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 })
                 .unwrap();
             }
+            if name == "empty" {
+                cx.update(|w, cx| {
+                    super::reveal::samples::rapid_switch(
+                        &view.upgrade().unwrap(),
+                        &dest(),
+                        w,
+                        cx,
+                        |w, cx| press(w, cx, "mode"),
+                    );
+                })
+                .unwrap();
+            }
             view.update_in(cx, |s, w, cx| {
+                if name.starts_with("desktop-") {
+                    if name == "desktop-close" {
+                        assert!(!s.desk.enabled());
+                        s.c.desktop = Default::default();
+                        cx.notify();
+                    } else {
+                        s.desk.check_hidden(name, cx);
+                    }
+                    return;
+                }
                 let path = dest().join(format!("{name}.png"));
                 if !matches!(
                     name,
@@ -382,6 +556,22 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     s.transport.phase, s.transport.current, s.transport.position
                 );
                 match name {
+                    "volume-zero" => {
+                        assert_eq!(s.c.volume, 0);
+                        assert_eq!(s.transport.current, Some(0));
+                    }
+                    "flyout-away" => assert!(!s.bar.is_open()),
+                    "output-flyout" | "queue-panel" | "lyric-panel" => assert!(s.bar.is_open()),
+                    "track-menu" | "album-sort" => {
+                        assert!(popup::active(w, cx));
+                    }
+                    "selection" => assert!(s.selection.active && s.selection.selected.len() == 2),
+                    "artists" => assert_eq!(s.library.scope, Scope::Artists),
+                    "albums" => assert_eq!(s.library.scope, Scope::Albums),
+                    "statistics" => assert_eq!(s.library.scope, Scope::Stats),
+                    "desk-settings" => assert!(s.page == Page::Desktop),
+                    "keys" => assert!(s.page == Page::Keys),
+                    "activity" => assert!(s.page == Page::Storage && s.log_rows.is_some()),
                     "playing" => {
                         assert!(s.transport.playing());
                         assert!(s.transport.position > 0);
@@ -410,7 +600,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         assert!(s.transport.playing());
                     }
                     "volume" => assert_eq!(s.c.volume, 50),
-                    "volume-zero" => assert_eq!(s.c.volume, 0),
+
                     "filter" => {
                         assert!(s.library.visible.contains(&1) && !s.library.query.is_empty())
                     }
@@ -437,6 +627,11 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     "previous" => assert_eq!(s.transport.current, Some(0)),
                     "favorite" => assert_eq!(s.c.favorites.len(), 1),
                     "compact" => {
+                        let positions = &cx.global::<Positions>().0;
+                        assert!(
+                            positions["add-playlist"].right()
+                                <= positions["add-root"].right() + px(1.)
+                        );
                         size_hidden(w, normal);
                         s.select_mode(1, w, cx);
                     }
@@ -451,6 +646,20 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 }
             })
             .unwrap();
+            if name == "album-sort" {
+                cx.update(|w, cx| {
+                    w.dispatch_event(
+                        PlatformInput::KeyDown(KeyDownEvent {
+                            keystroke: Keystroke::parse("escape").unwrap(),
+                            is_held: false,
+                            prefer_character_input: false,
+                        }),
+                        cx,
+                    );
+                    w.draw(cx).clear(cx);
+                })
+                .unwrap();
+            }
             if name == "compact" {
                 cx.update(|w, cx| {
                     w.bounds_changed(cx);

@@ -1,7 +1,12 @@
 use super::*;
+use crate::domain::lyrics::{Align, PlayerStyle};
+use crate::ui::popup::MenuHint as _;
 use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
 use std::{path::PathBuf, time::Instant};
+mod bar;
+pub(super) mod desktop;
 mod lyrics;
+pub(super) use {bar::Bar, desktop::Desk};
 
 #[derive(Default)]
 pub(super) struct Detail {
@@ -14,6 +19,11 @@ pub(super) struct Detail {
     task: Option<Task<()>>,
 }
 impl Detail {
+    pub(super) fn collapse(&mut self) {
+        self.open = false;
+        self.from = 0.;
+        self.start = None;
+    }
     pub(super) fn reset_lyrics(&mut self) {
         // Dropping the foreground task cancels delivery even for the same audio key.
         self.task = None;
@@ -23,7 +33,7 @@ impl Detail {
     }
 
     pub(super) fn line_at(&self, position: u64) -> usize {
-        self.lines.timed.partition_point(|(t, _)| *t <= position)
+        self.lines.at(position)
     }
 
     pub(super) fn fraction(&self) -> f32 {
@@ -51,17 +61,33 @@ const TIMELINE: f32 = 21.;
 const COVER: f32 = 52.;
 const LINE_HEIGHT: f32 = 34.;
 
-fn plain_block(block: SharedString) -> Div {
-    text(block, 18., 0xffffff)
-        .w_full()
-        .line_height(px(LINE_HEIGHT))
-        .pr(px(12.))
+fn aligned(view: Div, align: Align) -> Div {
+    match align {
+        Align::Left | Align::Stagger => view,
+        Align::Center => view.text_center(),
+        Align::Right => view.text_right(),
+    }
+}
+fn plain_block(block: SharedString, cfg: PlayerStyle) -> Div {
+    aligned(
+        text(block, cfg.size as f32, 0xffffff)
+            .w_full()
+            .line_height(px((cfg.size + cfg.gap + 2) as f32))
+            .pr(px(12.)),
+        cfg.align,
+    )
 }
 
-fn plain_list(lines: &lyrics::Lyrics, scroll: &ListState, viewport: Pixels, i: Ink) -> Div {
+fn plain_list(
+    lines: &lyrics::Lyrics,
+    scroll: &ListState,
+    viewport: Pixels,
+    i: Ink,
+    cfg: PlayerStyle,
+) -> Div {
     let blocks = lines.plain.clone();
     let contents = list(scroll.clone(), move |index, _, _| {
-        plain_block(blocks[index].clone()).into_any_element()
+        plain_block(blocks[index].clone(), cfg).into_any_element()
     })
     .size_full();
     // GPUI clears height hints on first layout and width changes. Restore them
@@ -71,7 +97,9 @@ fn plain_list(lines: &lyrics::Lyrics, scroll: &ListState, viewport: Pixels, i: I
     let hints = canvas(
         move |_, _, _| {
             if state.viewport_bounds().size.width != width {
-                state.with_uniform_item_height(px(LINE_HEIGHT * lyrics::BLOCK_LINES as f32));
+                state.with_uniform_item_height(px(
+                    (cfg.size + cfg.gap + 2) as f32 * lyrics::BLOCK_LINES as f32
+                ));
             }
         },
         |_, _, _, _| {},
@@ -96,11 +124,14 @@ impl Center {
         self.focus.focus(w, cx);
         self.detail.from = self.detail.fraction();
         self.detail.open = !self.detail.open;
-        self.detail.start = Some(Instant::now());
+        self.detail.start = (!cx.reduce_motion()).then(Instant::now);
+        if !self.detail.open {
+            self.bar.dismiss();
+        }
         cx.notify();
     }
 
-    fn load_lyrics(&mut self, index: usize, cx: &mut Cx) {
+    pub(super) fn load_lyrics(&mut self, index: usize, cx: &mut Cx) {
         let track = &self.library.tracks[index];
         if self
             .detail
@@ -138,59 +169,115 @@ impl Center {
 
     fn lyrics_view(&self, position: u64, height: f32, i: Ink, cx: &Cx) -> Div {
         let lines = &self.detail.lines;
-        let mut layout = col().w_full().min_w_0().gap(px(9.));
-        let viewport = px((height * 0.32).min(380.));
+        let cfg = self.c.player_style;
+        let seconds = self.c.desktop.position(position);
+        let mut layout = col()
+            .relative()
+            .left(px(cfg.x as f32))
+            .top(px(cfg.y as f32))
+            .w_full()
+            .min_w_0()
+            .gap(px(cfg.gap as f32));
+        let viewport = px((height * 0.34).min(390.));
         if !lines.timed.is_empty() {
-            let at = self.detail.line_at(position);
+            let at = lines.at(seconds);
             let center = at.saturating_sub(1);
-            let rows = if height < 700. { 3 } else { 5 };
-            let top = center
-                .saturating_sub(rows / 2)
-                .min(lines.timed.len().saturating_sub(rows));
-            for (j, (ms, line)) in lines.timed.iter().enumerate().skip(top).take(rows) {
-                let ms = *ms;
+            let size = cfg.size as f32;
+            let aux = (size * 0.64).clamp(12., 21.);
+            let accent = blend(self.i.accent, 0xffffff, 68);
+            let mut low = center;
+            let mut high = center + 1;
+            let subtitles = |k: usize| {
+                let mut out = Vec::new();
+                if let Some(extra) = lines.extra.get(k) {
+                    if cfg.translation
+                        && let Some(t) = &extra.translation
+                    {
+                        out.push(t.clone());
+                    }
+                    if cfg.roman
+                        && let Some(t) = &extra.roman
+                    {
+                        out.push(t.clone());
+                    }
+                }
+                out
+            };
+            let needed =
+                |k| size * 1.36 + subtitles(k).len() as f32 * (aux * 1.37) + cfg.gap as f32;
+            let mut space = (height * 0.43).min(405.) - needed(center);
+            for n in 1..=3 {
+                if center + n < lines.timed.len()
+                    && space >= needed(center + n)
+                    && high == center + n
+                {
+                    high += 1;
+                    space -= needed(center + n);
+                }
+                if center >= n && space >= needed(center - n) && low == center + 1 - n {
+                    low -= 1;
+                    space -= needed(center - n);
+                }
+            }
+            for (j, (ms, line)) in lines.timed.iter().enumerate().take(high).skip(low) {
+                let ms = ms.saturating_add_signed(-i64::from(self.c.desktop.offset));
                 let active = j + 1 == at;
                 let opacity = if active {
                     1.
                 } else if j.abs_diff(center) <= 1 {
-                    0.67
+                    0.65
                 } else {
-                    0.43
+                    0.39
                 };
                 let full = line.clone();
+                let main = title(
+                    full.clone(),
+                    if active { size } else { size * 0.83 },
+                    if active { accent } else { 0xffffff },
+                )
+                .line_height(px(size * 1.36))
+                .min_w_0()
+                .w_full()
+                .truncate();
+                let mut content = col()
+                    .id(("lrc", j))
+                    .cursor_pointer()
+                    .flex_shrink_0()
+                    .w_full()
+                    .min_w_0()
+                    .opacity(opacity)
+                    .hover(|s| s.opacity(1.))
+                    .child(aligned(main, cfg.align));
+                for sub in subtitles(j) {
+                    content = content.child(aligned(
+                        text(sub, aux, 0xffffff)
+                            .line_height(px(aux * 1.37))
+                            .w_full()
+                            .truncate(),
+                        cfg.align,
+                    ));
+                }
                 layout = layout.child(
-                    row()
-                        .id(("lrc", j))
-                        .h(px(44.))
-                        .cursor_pointer()
-                        .w_full()
-                        .min_w_0()
-                        .opacity(opacity)
-                        .hover(|s| s.opacity(1.))
-                        .child(
-                            title(line.clone(), if active { 23. } else { 18. }, 0xffffff)
-                                .min_w_0()
-                                .truncate(),
-                        )
-                        .tooltip(move |w, cx| Tooltip::new(full.clone()).build(w, cx))
+                    content
+                        .menu_hint(move |w, cx| Tooltip::new(full.clone()).build(w, cx))
                         .on_click(cx.listener(move |s, _, _, cx| s.seek(ms, cx))),
                 );
             }
         } else if let Some(scroll) = &self.detail.plain_scroll {
-            layout = layout.child(plain_list(lines, scroll, viewport, i));
+            layout = layout.child(plain_list(lines, scroll, viewport, i, cfg));
         } else if let Some(block) = lines.plain.first() {
             layout = layout.child(
                 col()
                     .id("plain-lyrics")
                     .max_h(viewport)
                     .overflow_y_scrollbar()
-                    .child(plain_block(block.clone())),
+                    .child(plain_block(block.clone(), cfg)),
             );
         }
         layout
     }
 
-    fn player_ink(&self) -> Ink {
+    pub(super) fn player_ink(&self) -> Ink {
         let progress = self.regions.expansion;
         if progress > 0. {
             let dark = Ink::new(blend(self.i.accent, 0xffffff, 64), true);
@@ -210,16 +297,28 @@ impl Center {
         }
     }
 
-    pub(super) fn player(&self, body: Div) -> Div {
+    pub(super) fn player(&mut self, body: Div, w: &mut Window, cx: &mut Cx) -> Div {
         let i = self.player_ink();
+        let lift = self.bar.lift(w, cx, self.c.pinned);
+        let flyout = self.flyout(w, cx);
         let views = &self.regions;
-        let bar = col()
+        let p = views.expansion;
+        let hide = px(BAR * lift);
+        // The album art animates out of the footer. Keep the footer paint
+        // underneath it, and the seek/playback controls on top of both.
+        let backdrop = div()
+            .absolute()
+            .bottom(-hide)
             .h(px(BAR))
             .w_full()
-            .bg(rgb(i.card))
-            .flex_shrink_0()
+            .bg(rgb(i.card).opacity(1. - p))
             .border_t_1()
-            .border_color(rgb(i.border))
+            .border_color(rgb(i.border).opacity(1. - p));
+        let bar = col()
+            .absolute()
+            .bottom(-hide)
+            .h(px(BAR))
+            .w_full()
             .child(views.position_view(
                 &views.timeline,
                 StyleRefinement::default().w_full().h(px(TIMELINE)),
@@ -238,11 +337,31 @@ impl Center {
             .size_full()
             .overflow_hidden()
             .child(body)
-            .child(bar)
-            .child(views.cover.clone().cached(overlay()))
-            .when(views.expansion > 0., |layout| {
-                layout.child(views.position_view(&views.details, overlay().bottom(px(BAR))))
+            .when(self.c.pinned, |d| d.child(div().flex_shrink_0().h(px(BAR))))
+            .child(backdrop)
+            .child(
+                views
+                    .cover
+                    .clone()
+                    .cached(overlay().bottom(-hide * (1. - p))),
+            )
+            .when(p > 0., |d| {
+                d.child(views.position_view(&views.details, overlay().bottom(px(BAR)).top(px(34.))))
             })
+            .child(bar)
+            .when(lift > 0., |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .bottom(px(3.))
+                        .left(relative(0.46))
+                        .w(relative(0.08))
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(rgb(i.sub).opacity(0.42 * lift)),
+                )
+            })
+            .child(flyout)
     }
 
     pub(super) fn timeline(&mut self, _: &mut Window, cx: &mut Cx) -> Div {
@@ -278,11 +397,10 @@ impl Center {
         let width = f32::from(w.viewport_size().width);
         let progress = self.regions.expansion;
         let i = self.player_ink();
-        let t = &self.transport;
         let track = &self.library.tracks[index];
         let meta = &track.tags;
         let artist = if meta.artist.is_empty() {
-            tr("未知歌手")
+            tr("未知艺术家")
         } else {
             &meta.artist
         };
@@ -303,65 +421,7 @@ impl Center {
                     .child(text(artist.to_owned(), 13., i.sub).truncate()),
             )
             .child(self.heart(index, true, cx));
-        let volume = self.volume();
-        let route = if t.system_muted {
-            tr("系统混音器已静音，请检查设备和应用音量").to_owned()
-        } else if !t.device_name.is_empty() {
-            t.device_name.clone()
-        } else {
-            tr("播放设备").into()
-        };
-        let volume_area = row()
-            .w(panel_width)
-            .min_w_0()
-            .justify_end()
-            .gap(px(6.))
-            .child(
-                icon_button(
-                    "devices",
-                    if t.system_muted {
-                        "circle-alert"
-                    } else {
-                        "headphones"
-                    },
-                    16.,
-                    route,
-                    if t.system_muted { i.orange } else { i.sub },
-                    i.tint,
-                )
-                .on_click(cx.listener(|s, _, w, cx| s.show_page(Page::General, w, cx))),
-            )
-            .child(
-                icon_button(
-                    "mute",
-                    if volume == 0 {
-                        "volume-x"
-                    } else if volume < 40 {
-                        "volume-1"
-                    } else {
-                        "volume-2"
-                    },
-                    18.,
-                    if volume == 0 {
-                        tr("取消静音")
-                    } else {
-                        tr("静音")
-                    },
-                    i.sub,
-                    i.tint,
-                )
-                .on_click(cx.listener(|s, _, _, cx| s.mute(cx))),
-            )
-            .child(
-                div()
-                    .w(px(if compact { 90. } else { 122. }))
-                    .child(self.slider(Drag::Volume, volume as f32 / 100., i, cx)),
-            )
-            .child(
-                text(format!("{volume}%"), 12., i.sub)
-                    .w(px(34.))
-                    .text_right(),
-            );
+        let volume_area = self.player_tools(panel_width, i, cx);
         row()
             .size_full()
             .px(px(21.))
@@ -390,13 +450,13 @@ impl Center {
         let track = &self.library.tracks[index];
         let meta = &track.tags;
         let artist = if meta.artist.is_empty() {
-            tr("未知歌手")
+            tr("未知艺术家")
         } else {
             &meta.artist
         };
         let mut quality = vec![track.format()];
         if meta.partial {
-            quality.push(tr("文件不完整").to_owned());
+            quality.push(tr("已读取部分时长").to_owned());
         }
         if meta.rate > 0 {
             quality.push(format!("{} kHz", meta.rate as f64 / 1000.));
@@ -486,7 +546,6 @@ impl Center {
                     .id("expanded-track")
                     .absolute()
                     .inset_0()
-                    .bottom(px(BAR))
                     .overflow_hidden()
                     .occlude()
                     .opacity(progress)
@@ -502,20 +561,7 @@ impl Center {
                         140.,
                         linear_color_stop(rgba(0x10132665), 0.),
                         linear_color_stop(rgba(0x0b0f20df), 1.),
-                    )))
-                    .child(
-                        div().absolute().top(px(20.)).left(px(22.)).child(
-                            icon_button(
-                                "collapse-track",
-                                "chevron-down",
-                                21.,
-                                tr("收起播放详情"),
-                                0xffffff,
-                                0x33374d,
-                            )
-                            .on_click(cx.listener(|s, _, w, cx| s.toggle_detail(w, cx))),
-                        ),
-                    ),
+                    ))),
             );
         }
         let lerp = |a: f32, b: f32| px(a + (b - a) * progress);
@@ -546,7 +592,7 @@ impl Center {
                     .object_fit(ObjectFit::Cover)
                     .rounded(radius),
             )
-            .tooltip(move |w, cx| Tooltip::new(hint).build(w, cx))
+            .menu_hint(move |w, cx| Tooltip::new(hint).build(w, cx))
             .on_click(cx.listener(|s, _, w, cx| s.toggle_detail(w, cx)));
         layout.child(cover)
     }
@@ -651,12 +697,12 @@ impl Center {
                         tr("随机播放")
                     },
                     if shuffle { i.accent } else { i.sub },
-                    i.tint,
+                    i.accent,
                 )
                 .on_click(cx.listener(|s, _, _, cx| s.toggle_shuffle(cx))),
             )
             .child(
-                icon_button("previous", "back-solid", 23., tr("上一首"), i.ink, i.tint)
+                icon_button("previous", "back-solid", 23., tr("上一首"), i.ink, i.accent)
                     .size(px(37.))
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.focus.focus(w, cx);
@@ -665,7 +711,7 @@ impl Center {
             )
             .child(play)
             .child(
-                icon_button("next", "next-solid", 23., tr("下一首"), i.ink, i.tint)
+                icon_button("next", "next-solid", 23., tr("下一首"), i.ink, i.accent)
                     .size(px(37.))
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.focus.focus(w, cx);
@@ -683,7 +729,7 @@ impl Center {
                         tr("切换到单曲循环")
                     },
                     if single { i.accent } else { i.sub },
-                    i.tint,
+                    i.accent,
                 )
                 .on_click(cx.listener(|s, _, _, cx| s.toggle_repeat(cx))),
             )
@@ -711,6 +757,7 @@ mod tests {
                     &self.scroll,
                     px(190.),
                     Ink::new(0x5264dc, true),
+                    Default::default(),
                 )
             }
         }

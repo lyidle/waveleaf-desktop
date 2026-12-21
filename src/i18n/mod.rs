@@ -59,6 +59,12 @@ pub fn tr(key: &'static str) -> &'static str {
     common::lookup(key, ACTIVE.load(Ordering::Relaxed))
 }
 
+// Validate persisted names against every display language, independent of
+// which language is active while loading, editing or importing settings.
+pub(crate) fn is_label(key: &'static str, name: &str) -> bool {
+    (0..TAGS.len()).any(|column| common::lookup(key, column).eq_ignore_ascii_case(name))
+}
+
 pub fn tf(key: &'static str, args: &[&dyn Display]) -> String {
     interpolate(tr(key), args)
 }

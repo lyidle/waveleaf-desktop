@@ -25,6 +25,13 @@ pub fn wav(frames: u32) -> Vec<u8> {
 }
 
 #[test]
+fn file_status_uses_error_kind_even_if_driver_messages_are_identical() {
+    assert!(LoadFailure::Open.is_file() && LoadFailure::Decode.is_file());
+    assert!(!LoadFailure::Output(LoadFailure::Open.message()).is_file());
+    assert!(!LoadFailure::Seek.is_file());
+}
+
+#[test]
 fn decoder_seek_and_offline_mixer() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("test.wav");
@@ -155,7 +162,7 @@ fn await_state(rx: &Receiver<Event>, id: u64, accept: impl Fn(&State) -> bool) -
                 continue;
             }
             if let State::Error(msg) = &event.state {
-                anyhow::bail!(*msg)
+                anyhow::bail!(msg.message())
             }
             if accept(&event.state) {
                 return Ok(());
@@ -195,7 +202,7 @@ fn switch_output_preserves_track_pause_and_gain() -> Result<()> {
     )?;
     await_state(&rx, id, |s| matches!(s,State::Position(n) if *n >= 2350))?;
     audio.pause(true);
-    await_state(&rx, id, |s| matches!(s, State::Paused(true)))?;
+    await_state(&rx, id, |s| matches!(s, State::Paused { on: true, .. }))?;
     std::thread::sleep(Duration::from_millis(1400));
     ensure!(rx.is_empty(), "paused mixer sent progress");
     audio.pause(false);
@@ -251,7 +258,7 @@ fn real_output() -> Result<()> {
         await_state(&rx, id, |s| matches!(s, State::Ready { paused: false, .. }))?;
         await_state(&rx, id, |s| matches!(s,State::Position(p) if *p>180))?;
         audio.pause(true);
-        await_state(&rx, id, |s| matches!(s, State::Paused(true)))?;
+        await_state(&rx, id, |s| matches!(s, State::Paused { on: true, .. }))?;
         std::thread::sleep(Duration::from_millis(1250));
         ensure!(rx.is_empty(), "unexpected progress during pause");
         audio.pause(false);

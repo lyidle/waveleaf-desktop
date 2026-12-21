@@ -17,10 +17,12 @@ $folder = Get-Item -LiteralPath $Music
 if (!$folder.PSIsContainer -or $folder.PSProvider.Name -ne 'FileSystem') { throw '请选择音乐文件夹。' }
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/../..").ProviderPath
 $originalLocale = $env:WAVELEAF_QA_LOCALE
+$originalRun = $env:WAVELEAF_QA_RUN
 $originalMusic = $env:WAVELEAF_TEST_MUSIC
 Push-Location -LiteralPath $root
 try {
     $env:WAVELEAF_TEST_MUSIC = $folder.FullName
+    $env:WAVELEAF_QA_RUN = 'smoke-' + [guid]::NewGuid().ToString('N')
     $env:WAVELEAF_QA_LOCALE = $null
     node scripts/check/locales.mjs
     if ($LASTEXITCODE) { throw 'Language check failed' }
@@ -41,17 +43,22 @@ try {
             & $program $mode
             if ($LASTEXITCODE) { throw "Window test failed ($language $mode)" }
         }
-        $dir = if ($language -eq 'zh-CN') { 'target/qa' } else { "target/qa/$language" }
+        $dir = Join-Path 'target/qa' $env:WAVELEAF_QA_RUN
+        if ($language -ne 'zh-CN') { $dir = Join-Path $dir $language }
         foreach ($page in 'setup','setup-languages','setup-selected','options','integration','setup-busy','setup-finished','setup-remove',
                 'setup-detected','setup-conflict','setup-upgrade','upgrade-running','remove-running',
                 'remove-finished','remove-languages','remove-selected',
-                'empty','library','playing','general','picker','autoplay','about') {
+                'empty','library','playing','expanded','lyric-panel','desktop-open','desktop-locked','desktop-unlocked',
+                'volume-panel','output-flyout','queue-panel','track-menu','track-details','selection','artists','albums',
+                'album-sort','statistics','compact','general','presets','palette','picker','picker-dark','custom','saved',
+                'desk-settings','desk-layout','desk-palettes','keys','storage','activity','autoplay','about') {
             if ((Get-Item -LiteralPath "$dir/$page.png").Length -lt 1024) { throw "Empty preview ($page)" }
         }
         Write-Output "Verified $language. Screenshots in $dir"
     }
 } finally {
     $env:WAVELEAF_QA_LOCALE = $originalLocale
+    $env:WAVELEAF_QA_RUN = $originalRun
     $env:WAVELEAF_TEST_MUSIC = $originalMusic
     Pop-Location
 }

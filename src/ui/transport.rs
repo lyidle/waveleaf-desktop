@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     audio::{Audio, Event, State},
     domain::queue::Queue,
-    storage::library::Track,
+    storage::{diagnostics, library::Track},
 };
 use std::cell::Cell;
 
@@ -26,9 +26,15 @@ impl Phase {
 }
 
 pub(super) struct Transport {
+    // Cancel reception before dropping the command sender. A detached
+    // receiver could be woken by the worker after the last window closed.
+    _events: Task<()>,
     audio: Audio,
     pub devices: Option<crate::audio::Devices>,
     pub device_name: String,
+    pub output_rate: u32,
+    pub output_channels: u16,
+    pub output_format: Option<rodio::cpal::SampleFormat>,
     pub system_muted: bool,
     pub(super) request: u64,
     pub queue: Queue,
@@ -43,22 +49,27 @@ pub(super) struct Transport {
     last_volume: u8,
     pub muted: bool,
     remember: bool,
+    count_next: bool,
+    pub unsaved: u64,
 }
 impl Transport {
     pub fn new(output: String, cx: &mut Cx) -> Self {
         let (audio, rx) = Audio::new(output);
-        cx.spawn(async move |view, cx| {
+        let events = cx.spawn(async move |view, cx| {
             while let Ok(event) = rx.recv().await {
                 if view.update(cx, |s, cx| s.on_audio(event, cx)).is_err() {
                     break;
                 }
             }
-        })
-        .detach();
+        });
         Self {
+            _events: events,
             audio,
             devices: None,
             device_name: String::new(),
+            output_rate: 0,
+            output_channels: 0,
+            output_format: None,
             system_muted: false,
             request: 0,
             queue: Queue::default(),
@@ -73,6 +84,8 @@ impl Transport {
             last_volume: 65,
             muted: false,
             remember: false,
+            count_next: false,
+            unsaved: 0,
         }
     }
     pub fn refresh_devices(&self) {
@@ -90,6 +103,8 @@ impl Transport {
         self.device_name.clear();
         self.system_muted = false;
         self.queue = Queue::default();
+        self.count_next = false;
+        self.remember = false;
         self.phase = Phase::Idle;
         self.position = 0;
         self.duration = 0;
@@ -135,15 +150,14 @@ impl Center {
         self.transport.queue = Queue::new(list, path, self.c.shuffle);
     }
     pub(super) fn play_in_view(&mut self, index: usize, cx: &mut Cx) {
-        if self.library.tracks[index].tags.unreadable {
-            self.problem("无法解码这首歌，请检查文件格式或完整性");
-            cx.notify();
+        // A direct click retries the actual decoder, even after a failed scan.
+        if index >= self.library.tracks.len() {
             return;
         }
         self.make_queue(index);
         self.start_track(index, 0, false, true, cx);
     }
-    fn start_track(
+    pub(super) fn start_track(
         &mut self,
         index: usize,
         offset: u64,
@@ -163,6 +177,7 @@ impl Center {
         t.phase = Phase::Loading { paused };
         t.drag = None;
         t.remember = remember || continuing && t.remember;
+        t.count_next = remember || continuing && t.count_next;
         t.request = t.audio.load(
             self.library.tracks[index].path.clone(),
             offset,
@@ -176,6 +191,11 @@ impl Center {
             return;
         };
         match self.transport.phase {
+            Phase::Idle
+                if self.transport.queue.current() == Some(&self.library.tracks[index].path) =>
+            {
+                self.start_track(index, 0, false, true, cx)
+            }
             Phase::Idle => self.play_in_view(index, cx),
             Phase::Loading { paused: false } | Phase::Playing => {
                 self.transport.audio.pause(true);
@@ -219,6 +239,21 @@ impl Center {
             cx.notify();
         }
     }
+    fn listened(&mut self, delta: u64) {
+        let t = &mut self.transport;
+        if delta == 0 {
+            return;
+        }
+        if let Some(track) = t.current.and_then(|idx| self.library.tracks.get(idx)) {
+            let first = std::mem::take(&mut t.count_next);
+            std::sync::Arc::make_mut(&mut self.c.listening).add(&track.path, delta, first);
+            t.unsaved = t.unsaved.saturating_add(delta);
+            if t.unsaved >= 20000 {
+                t.unsaved = 0;
+                self.save();
+            }
+        }
+    }
     fn on_audio(&mut self, event: Event, cx: &mut Cx) {
         if event.id != self.transport.request
             && !matches!(&event.state, State::Devices(_) | State::Selected(_))
@@ -237,19 +272,44 @@ impl Center {
                     }
                 }
             }
-            State::Selected(Err(msg)) => self.problem(msg),
+            State::Selected(Err(msg)) => {
+                self.failed(diagnostics::Event::OutputFailed, tr(msg).to_owned())
+            }
             State::Interrupted { position, message } => {
+                let previous = std::mem::replace(&mut t.position, position);
+                let playing = t.phase == Phase::Playing;
                 t.phase = Phase::Paused;
-                t.position = position;
                 t.device_name.clear();
                 t.system_muted = false;
-                self.problem(message);
+                if playing {
+                    self.listened(position.saturating_sub(previous));
+                }
+                self.failed(diagnostics::Event::OutputFailed, tr(message).to_owned());
             }
-            State::Route { name, muted } => {
+            State::Route {
+                name,
+                muted,
+                rate,
+                channels,
+                format,
+            } => {
+                t.output_format = Some(format);
+                t.output_rate = rate;
+                t.output_channels = channels;
                 t.device_name = name;
                 t.system_muted = muted.unwrap_or(false);
             }
             State::Ready { duration, paused } => {
+                if let Some(idx) = t.current
+                    && self.library.tracks[idx].tags.unreadable
+                {
+                    let tags = &mut self.library.tracks[idx].tags;
+                    tags.unreadable = false;
+                    if tags.millis == 0 {
+                        tags.millis = duration;
+                    }
+                    self.library.recount_invalid();
+                }
                 t.duration = duration;
                 t.phase = if paused {
                     Phase::Paused
@@ -272,13 +332,33 @@ impl Center {
             }
             State::Position(ms) => {
                 let previous = std::mem::replace(&mut t.position, ms);
+                if t.phase == Phase::Playing {
+                    self.listened(ms.saturating_sub(previous));
+                }
+                let t = &self.transport;
                 if t.drag != Some(Drag::Seek) {
                     self.refresh_position(previous, cx);
                 }
                 return;
             }
-            State::Paused(on) => t.phase = if on { Phase::Paused } else { Phase::Playing },
-            State::Ended => self.skip(false, true, cx),
+            State::Paused { on, position } => {
+                // Pause is reflected in the controls optimistically, before
+                // the mixer reports its final position. Only count this tail.
+                let previous = std::mem::replace(&mut t.position, position);
+                t.phase = if on { Phase::Paused } else { Phase::Playing };
+                if on {
+                    self.listened(position.saturating_sub(previous));
+                    self.save();
+                }
+            }
+            State::Ended => {
+                let remaining = self.duration().saturating_sub(self.transport.position);
+                if remaining <= 10 && self.transport.phase == Phase::Playing {
+                    self.listened(remaining);
+                }
+                self.save();
+                self.skip(false, true, cx)
+            }
             State::SeekFailed { position, paused } => {
                 t.position = position;
                 t.phase = if paused {
@@ -286,15 +366,31 @@ impl Center {
                 } else {
                     Phase::Playing
                 };
-                self.problem("这首歌无法跳转到指定位置");
+                self.failed(
+                    diagnostics::Event::SeekFailed,
+                    tr("这首歌无法跳转到指定位置").to_owned(),
+                );
             }
             State::Error(msg) => {
+                use crate::audio::LoadFailure;
+                let event = match msg {
+                    LoadFailure::Open => diagnostics::Event::FileOpenFailed,
+                    LoadFailure::Decode => diagnostics::Event::DecodeFailed,
+                    LoadFailure::Output(_) => diagnostics::Event::OutputFailed,
+                    LoadFailure::Seek => diagnostics::Event::SeekFailed,
+                };
+                if let Some(idx) = t.current
+                    && msg.is_file()
+                {
+                    self.library.tracks[idx].tags.unreadable = true;
+                    self.library.recount_invalid();
+                }
                 t.device_name.clear();
                 t.system_muted = false;
                 t.phase = Phase::Idle;
                 t.position = 0;
                 t.duration = 0;
-                self.problem(msg);
+                self.failed(event, tr(msg.message()).to_owned());
             }
         }
         cx.notify();
@@ -316,6 +412,20 @@ impl Center {
         } else {
             self.c.volume
         }
+    }
+    pub(super) fn apply_player_settings(&mut self) {
+        self.transport.queue.shuffle(self.c.shuffle);
+        self.transport.audio.volume(self.volume());
+    }
+    pub(super) fn change_volume(&mut self, volume: u8, cx: &mut Cx) {
+        if self.c.volume > 0 {
+            self.transport.last_volume = self.c.volume;
+        }
+        self.c.volume = volume.min(100);
+        self.transport.muted = false;
+        self.transport.audio.volume(self.volume());
+        self.save();
+        cx.notify();
     }
     pub(super) fn mute(&mut self, cx: &mut Cx) {
         if self.c.volume == 0 {
@@ -430,6 +540,7 @@ mod tests {
                 s.library.filter(&s.c, true);
                 s.transport.current = Some(0);
                 s.transport.phase = Phase::Playing;
+                s.transport.count_next = true;
                 s
             });
             subject = Some(view.clone());
@@ -530,6 +641,62 @@ mod tests {
         view.read_with(cx, |s, _| {
             assert!(s.transport.drag.is_none());
             assert_eq!(s.transport.request, 1);
+            assert_eq!(s.library.invalid, 1);
+            assert!(s.library.tracks[0].tags.unreadable);
+        });
+        view.update(cx, |s, cx| {
+            let current = s.transport.request;
+            let fire =
+                |s: &mut Center, cx: &mut Cx, state| s.on_audio(Event { id: current, state }, cx);
+            let path = s.library.tracks[0].path.clone();
+            // Neither a failed seek nor a late message from the old decoder
+            // should add the skipped part to listening time.
+            s.on_audio(
+                Event {
+                    id: current - 1,
+                    state: State::Position(40_000),
+                },
+                cx,
+            );
+            s.transport.position = 30_000;
+            fire(
+                s,
+                cx,
+                State::Ready {
+                    duration: 60_000,
+                    paused: false,
+                },
+            );
+            assert_eq!(s.library.invalid, 0);
+            assert!(!s.library.tracks[0].tags.unreadable);
+            fire(s, cx, State::Position(30_200));
+            s.transport.phase = Phase::Paused;
+            fire(
+                s,
+                cx,
+                State::Paused {
+                    on: true,
+                    position: 30_250,
+                },
+            );
+            assert_eq!(s.c.listening.tracks[&path].millis, 2_650);
+            fire(
+                s,
+                cx,
+                State::Paused {
+                    on: false,
+                    position: 30_250,
+                },
+            );
+            fire(s, cx, State::Position(30_450));
+            fire(
+                s,
+                cx,
+                State::Error(crate::audio::LoadFailure::Output("output")),
+            );
+            assert_eq!(s.library.invalid, 0);
+            assert_eq!(s.c.listening.tracks[&path].millis, 2_850);
+            assert_eq!(s.c.listening.tracks[&path].plays, 1);
         });
     }
 

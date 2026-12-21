@@ -1,4 +1,7 @@
+mod captions;
+mod transfer;
 use super::*;
+use crate::domain::transfer::Part;
 use crate::platform::login::{self, Login};
 use gpui_kit::base::A11yDisabledExt;
 use gpui_kit::component::{input::InputState, scroll::ScrollableElement};
@@ -18,7 +21,13 @@ impl Center {
         let i = self.i;
         let bg = blend(i.card, i.bg, 65);
         let mut menu = col()
-            .w(px(if compact { 166. } else { 195. }))
+            .w(px(if compact {
+                166.
+            } else if crate::i18n::tag() == "en" {
+                224.
+            } else {
+                195.
+            }))
             .h_full()
             .flex_shrink_0()
             .bg(rgb(bg))
@@ -31,6 +40,9 @@ impl Center {
         for (page, icon, label) in [
             (Page::General, "settings", tr("常规设置")),
             (Page::Appearance, "palette", tr("外观设置")),
+            (Page::Desktop, "captions", tr("桌面歌词")),
+            (Page::Keys, "keyboard", tr("快捷键")),
+            (Page::Storage, "hard-drive", tr("存储与迁移")),
             (Page::About, "info", tr("关于听澜")),
             (Page::Library, "arrow-left", tr("返回音乐库")),
         ] {
@@ -52,7 +64,9 @@ impl Center {
                     .child(
                         text(label, 14., if active { fg } else { i.ink })
                             .min_w_0()
-                            .truncate(),
+                            .flex_1()
+                            .line_height(px(17.))
+                            .line_clamp(2),
                     )
                     .on_click(cx.listener(move |s, _, w, cx| s.show_page(page, w, cx))),
             );
@@ -65,7 +79,10 @@ impl Center {
             return;
         }
         let Ok(exe) = std::env::current_exe() else {
-            self.problem("程序路径不可用");
+            self.failed(
+                crate::storage::diagnostics::Event::Error,
+                tr("程序路径不可用").into(),
+            );
             cx.notify();
             return;
         };
@@ -142,7 +159,7 @@ impl Center {
     }
 
     fn change_location(&mut self, w: &mut Window, cx: &mut Cx) {
-        if self.library.busy || self.setting_busy {
+        if self.selection.working() || self.library.busy || self.setting_busy {
             self.problem("正在处理数据，请稍后重试");
             cx.notify();
             return;
@@ -170,7 +187,7 @@ impl Center {
             w,
             cx,
             move |s, w, cx| {
-                if s.library.busy || s.setting_busy {
+                if s.selection.working() || s.library.busy || s.setting_busy {
                     s.problem("正在处理数据，请稍后重试");
                     return;
                 }
@@ -182,6 +199,7 @@ impl Center {
                     s.db.relocate(&s.c, &path)
                 })();
                 if result.is_ok() {
+                    s.db.mark_running();
                     path_field::set(&s.profile, &s.db.root, w, cx);
                 }
                 s.report(result, tr("已切换数据目录"));
@@ -231,15 +249,17 @@ impl Center {
                     })),
             );
         let choose = path_field::choose("change-root", i).on_click(cx.listener(|s, _, w, cx| {
-            if let Some(dir) =
-                path_field::pick(tr("请选择一个空文件夹，原数据将保留"), &s.profile, cx)
-            {
-                let result = profile_target(&dir.to_string_lossy()).map(|path| {
-                    path_field::set(&s.profile, &path, w, cx);
-                });
-                s.report(result, "");
-                cx.notify();
-            }
+            path_field::picker(tr("请选择一个空文件夹，原数据将保留"), &s.profile, cx).pick(
+                w,
+                cx,
+                |s, dir, w, cx| {
+                    let result = profile_target(&dir.to_string_lossy()).map(|path| {
+                        path_field::set(&s.profile, &path, w, cx);
+                    });
+                    s.report(result, "");
+                    cx.notify();
+                },
+            );
         }));
         let tone = if dirty {
             i
@@ -274,47 +294,8 @@ impl Center {
         )
     }
 
-    pub(super) fn general(&self, cx: &Cx) -> Div {
-        let i = self.i;
-        let selected = std::env::current_exe()
-            .map(|exe| self.c.login_for(&exe))
-            .unwrap_or_default();
-        let target = cx.weak_entity();
-        let starts = panel(i).child(
-            login_choices(selected, i, move |mode, cx| {
-                let _ = target.update(cx, |s, cx| s.choose_login(mode, cx));
-            })
-            .when(self.setting_busy, |d| d.opacity(0.55)),
-        );
-        let minimize = self.c.minimize_to_tray;
-        let close = panel(i).child(
-            clickable("close-to-tray", i.card, i.tint)
-                .w_full()
-                .justify_between()
-                .gap(px(12.))
-                .child(
-                    col()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(5.))
-                        .child(title(lifecycle::setting(), 16., i.ink))
-                        .child(text(lifecycle::hint(minimize), 13., i.sub)),
-                )
-                .child(toggle(minimize == Some(true), i))
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.remember_close(minimize != Some(true), cx);
-                })),
-        );
-        let mut output = panel(i).gap(px(4.)).child(
-            row()
-                .mb(px(3.))
-                .child(title(tr("播放设备"), 16., i.ink))
-                .child(grow())
-                .child(
-                    tool("refresh-devices", "refresh-cw", tr("刷新设备"), i)
-                        .on_click(cx.listener(|s, _, _, _| s.transport.refresh_devices())),
-                ),
-        );
+    pub(super) fn device_options(&self, i: Ink, cx: &Cx) -> Div {
+        let mut output = col().w_full().gap(px(4.)).flex_shrink_0();
         let devices = self.transport.devices.as_ref();
         let mut names = vec![String::new()];
         if let Some(devices) = devices {
@@ -342,6 +323,7 @@ impl Center {
                 )
                 .w_full()
                 .h(px(37.))
+                .flex_shrink_0()
                 .gap(px(10.))
                 .px(px(12.))
                 .child(glyph(
@@ -353,13 +335,57 @@ impl Center {
                 .on_click(cx.listener(move |s, _, _, cx| s.choose_output(&name, cx))),
             );
         }
+        output
+    }
+    pub(super) fn general(&self, cx: &Cx) -> Div {
+        let i = self.i;
+        let selected = std::env::current_exe()
+            .map(|exe| self.c.login_for(&exe))
+            .unwrap_or_default();
+        let target = cx.weak_entity();
+        let starts = panel(i).child(
+            login_choices(selected, i, move |mode, cx| {
+                let _ = target.update(cx, |s, cx| s.choose_login(mode, cx));
+            })
+            .when(self.setting_busy, |d| d.opacity(0.55)),
+        );
+        let minimize = self.c.minimize_to_tray;
+        let close = panel(i).child(
+            switch_hit("close-to-tray")
+                .w_full()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(5.))
+                        .child(title(lifecycle::setting(), 16., i.ink))
+                        .child(text(lifecycle::hint(minimize), 13., i.sub)),
+                )
+                .child(toggle(minimize == Some(true), i))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.remember_close(minimize != Some(true), cx);
+                })),
+        );
+        let mut output = panel(i).gap(px(4.)).child(
+            row()
+                .mb(px(3.))
+                .child(title(tr("播放设备"), 16., i.ink))
+                .child(grow())
+                .child(
+                    tool("refresh-devices", "refresh-cw", tr("刷新设备"), i)
+                        .on_click(cx.listener(|s, _, _, _| s.transport.refresh_devices())),
+                ),
+        );
+        output = output.child(self.device_options(i, cx));
         col()
             .size_full()
             .gap(px(9.))
-            .child(self.head(
-                tr("常规设置"),
-                tr("管理播放设备、启动与关闭方式和数据位置。"),
-            ))
+            .child(
+                self.head(tr("常规设置"), tr("管理播放设备、启动与关闭方式。"))
+                    .child(self.transfer_actions(Part::General, i, cx)),
+            )
             .child(
                 col()
                     .id("general-settings")
@@ -372,8 +398,7 @@ impl Center {
                             .pr(px(7.))
                             .child(output)
                             .child(starts)
-                            .child(close)
-                            .child(self.location_panel(cx)),
+                            .child(close),
                     ),
             )
     }
@@ -400,7 +425,7 @@ mod tests {
             let view = cx.new(|cx| {
                 let mut s = Center::new(db, cfg, w, cx);
                 // Keep the panel still without requesting the user's audio devices.
-                s.page = Page::General;
+                s.page = Page::Storage;
                 s
             });
             subject = Some(view.clone());
@@ -416,6 +441,10 @@ mod tests {
                 current.to_string_lossy()
             );
         });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("export-settings").is_some());
+        let location = cx.debug_bounds("location-tab").unwrap();
+        cx.simulate_click(location.center(), Default::default());
         cx.run_until_parked();
         let input = cx.debug_bounds("profile").unwrap();
         cx.simulate_click(input.center(), Default::default());

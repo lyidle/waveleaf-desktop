@@ -9,30 +9,52 @@ impl Center {
     // notices and window scale) determines which controls are useful.
     pub(super) fn navigation(&self, cx: &Cx) -> impl IntoElement + use<> {
         let owner = cx.entity();
-        canvas(
-            move |bounds, w, cx| {
-                let mut panel = owner.update(cx, |s, cx| s.navigation_panel(cx).into_any_element());
-                panel.prepaint_as_root(
-                    bounds.origin,
-                    bounds.size.map(AvailableSpace::Definite),
-                    w,
-                    cx,
-                );
-                panel
-            },
-            |_, mut panel, w, cx| panel.paint(w, cx),
-        )
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .right(px(RAIL))
-        .w(px(WIDTH))
+        col()
+            .control("index-trigger")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(px(RAIL))
+            .w(px(WIDTH))
+            .child(
+                canvas(
+                    move |bounds, w, cx| {
+                        let mut panel = owner.update(cx, |s, cx| {
+                            s.library.near_edge = bounds.contains(&w.mouse_position());
+                            s.navigation_panel(w, cx).into_any_element()
+                        });
+                        panel.prepaint_as_root(
+                            bounds.origin,
+                            bounds.size.map(AvailableSpace::Definite),
+                            w,
+                            cx,
+                        );
+                        panel
+                    },
+                    |bounds, mut panel, w, cx| {
+                        let inside = bounds.contains(&w.mouse_position());
+                        w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, _| {
+                            if phase.capture() && inside != bounds.contains(&e.position) {
+                                w.refresh();
+                            }
+                        });
+                        panel.paint(w, cx);
+                    },
+                )
+                .size_full(),
+            )
     }
 
-    fn navigation_panel(&self, cx: &Cx) -> Div {
+    fn navigation_panel(&mut self, w: &mut Window, cx: &Cx) -> Div {
         let i = self.i;
-        let lib = &self.library;
+        let lib = &mut self.library;
         let scrollable = !lib.visible.is_empty() && lib.scroll.is_scrollable();
+        let scrolled = scrollable && lib.scroll.0.borrow().base_handle.offset().y < px(-2.);
+        lib.floats.set(scrolled);
+        lib.rail
+            .set(scrollable && lib.sections.is_some() && (lib.near_edge || lib.dragging.is_some()));
+        let alpha = lib.rail.frame(w, cx);
+        let slide = lib.floats.frame(w, cx);
         let mut panel = col()
             .size_full()
             .items_center()
@@ -41,7 +63,7 @@ impl Center {
             .pb(px(12.))
             .gap(px(9.));
         let button = |id, icon, hint, color| {
-            icon_button(id, icon, 18., hint, color, i.tint)
+            icon_button(id, icon, 18., hint, color, i.accent)
                 .size(px(35.))
                 .rounded(px(11.))
                 .border_1()
@@ -50,56 +72,73 @@ impl Center {
                 .shadow_md()
                 .occlude()
         };
-        if scrollable {
-            if let Some(sections) = &lib.sections {
-                let n = sections.marks.len();
-                let label = if lib.sort == Sort::Folder {
-                    tr("按歌名排序并定位")
-                } else {
-                    tr("按首字母定位")
-                };
-                let owner = cx.entity();
-                let rail = div()
-                    .control("song-index")
-                    .aria_label(label)
-                    .cursor_pointer()
-                    .occlude()
-                    .w(px(24.))
-                    .h_full()
-                    .max_h(px(n as f32 * 18. + END_PAD * 2.))
-                    .rounded_full()
-                    .bg(rgb(blend(i.card, i.sub, 6)))
-                    .hover(move |v| v.bg(rgb(i.tint)))
-                    .child(
-                        canvas(
-                            |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
-                            move |bounds, hitbox, w, cx| {
-                                let rail = Rail::new(bounds, n);
-                                owner.update(cx, |s, cx| {
-                                    if let Some(sections) = &s.library.sections {
-                                        rail.paint(s, sections, w, cx);
-                                    }
-                                });
-                                rail.listen(owner, hitbox, w);
-                            },
-                        )
-                        .size_full(),
-                    );
-                let rail = if lib.dragging.is_none() && lib.sort == Sort::Folder {
-                    rail.tooltip(move |w, cx| Tooltip::new(label).build(w, cx))
-                } else {
-                    rail
-                };
-                panel = panel.child(
-                    col()
-                        .flex_1()
-                        .min_h_0()
-                        .items_center()
-                        .justify_center()
-                        .child(rail),
+        if scrollable
+            && alpha > 0.
+            && let Some(sections) = &lib.sections
+        {
+            let n = sections.marks.len();
+            let label = if lib.sort == Sort::Folder {
+                tr("按歌名排序并定位")
+            } else {
+                tr("按首字母定位")
+            };
+            let owner = cx.entity();
+            let rail = div()
+                .control("song-index")
+                .aria_label(label)
+                .cursor_pointer()
+                .occlude()
+                .relative()
+                .left(px((1. - alpha) * 30.))
+                .opacity(alpha)
+                .w(px(26.))
+                .h_full()
+                .max_h(px(n as f32 * 18. + END_PAD * 2.))
+                .rounded_full()
+                .border_1()
+                .border_color(rgb(i.border))
+                .bg(rgb(blend(i.card, i.accent, 3)))
+                .shadow_sm()
+                .hover(move |v| v.border_color(rgb(blend(i.border, i.accent, 24))))
+                .child(
+                    canvas(
+                        |bounds, w, _| w.insert_hitbox(bounds, HitboxBehavior::Normal),
+                        move |bounds, hitbox, w, cx| {
+                            let rail = Rail::new(bounds, n);
+                            owner.update(cx, |s, cx| {
+                                if let Some(sections) = &s.library.sections {
+                                    rail.paint(s, sections, w, cx);
+                                }
+                            });
+                            rail.listen(owner, hitbox, w);
+                        },
+                    )
+                    .size_full(),
                 );
-            }
+            let rail = if lib.dragging.is_none() && lib.sort == Sort::Folder {
+                rail.menu_hint(move |w, cx| Tooltip::new(label).build(w, cx))
+            } else {
+                rail
+            };
             panel = panel.child(
+                col()
+                    .flex_1()
+                    .min_h_0()
+                    .items_center()
+                    .justify_center()
+                    .child(rail),
+            );
+        }
+        let mut controls = col()
+            .items_center()
+            .flex_shrink_0()
+            .h(px(79.))
+            .gap(px(9.))
+            .opacity(slide)
+            .relative()
+            .top(px((1. - slide) * 18.));
+        if slide > 0. {
+            controls = controls.child(
                 button("back-to-top", "arrow-up", tr("回到顶部"), i.sub).on_click(cx.listener(
                     |s, _, w, cx| {
                         s.focus.focus(w, cx);
@@ -111,15 +150,13 @@ impl Center {
                 )),
             );
         }
-        if let Some(id) = self.transport.current
-            && (scrollable || !lib.visible.contains(&id))
-        {
-            panel = panel.child(
+        if slide > 0. && self.transport.current.is_some() {
+            controls = controls.child(
                 button("locate", "locate-fixed", tr("定位当前歌曲"), i.accent)
                     .on_click(cx.listener(|s, _, w, cx| s.locate(w, cx))),
             );
         }
-        panel
+        panel.child(controls)
     }
 
     pub(super) fn with_index_preview(&self, body: Div) -> Div {

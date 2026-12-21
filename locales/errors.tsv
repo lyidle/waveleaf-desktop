@@ -27,3 +27,14 @@ zh-CN	en	ja
 设置文件过大，请先备份并检查设置	The settings file is too large. Back it up and review the settings first.	設定ファイルが大きすぎます。先にバックアップを作成して設定の内容を確認してください。
 无法读取设置，原文件已保留 · {0}	Couldn’t read the settings. The original file is intact · {0}	設定を読み込めませんでした。元のファイルは保持されています · {0}
 缺少内置字体资源	The bundled font is missing.	内蔵フォントがありません。
+程序发生异常。重新打开后，可在「存储与迁移」中导出运行日志。	The app stopped unexpectedly. Reopen it and export the log from Storage & migration.	アプリが予期せず終了しました。再起動後、「保存と移行」からログを書き出せます。
+上次运行未正常结束，可能发生了强制退出或断电。可在「存储与迁移」中导出日志。	The previous session ended unexpectedly, possibly due to a forced quit or power loss. You can export logs from Storage & migration.	前回は正常に終了しませんでした。強制終了や電源断の可能性があります。「保存と移行」からログを書き出せます。
+操作未完成	Couldn’t complete the action	操作を完了できませんでした
+复制详情	Copy details	詳細をコピー
+歌单或排序数据无效	Invalid playlist or sort data	プレイリストまたは並び順のデータが無効です
+歌单名需为 1–80 个字符	Enter a playlist name of 1–80 characters.	プレイリスト名を 1～80 文字で入力してください。
+歌单名已存在	That playlist name is already in use.	そのプレイリスト名はすでに使われています。
+歌词样式超出范围	Lyrics style values are out of range.	歌詞スタイルの値が範囲外です。
+文件已变动或路径不安全，请刷新曲库	The file has changed or the path is unsafe. Refresh the library.	ファイルが変更されたか、パスが安全ではありません。ライブラリを更新してください。
+文件路径无效	Invalid file path	ファイルパスが無効です
+目标中已有同名文件	A file with that name already exists at the destination.	保存先に同名のファイルがあります。

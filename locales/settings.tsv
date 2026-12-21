@@ -35,7 +35,6 @@ zh-CN	en	ja
 打开当前数据目录	Open current data folder	現在のデータ保存先を開く
 恢复当前位置	Restore current location	現在の場所に戻す
 已复制数据目录路径	Data folder path copied	データ保存先のパスをコピーしました
-管理播放设备、启动与关闭方式和数据位置。	Choose your audio output, startup and close behavior, and data folder.	再生機器、起動時と終了時の動作、データ保存先を設定します。
 版本 {0}  ·  {1}  ·  Rust / GPUI Kit	Version {0}  ·  {1}  ·  Rust / GPUI Kit	バージョン {0}  ·  {1}  ·  Rust / GPUI Kit
 应用许可	App license	アプリのライセンス
 GNU GPL 第 3 版 · GPL-3.0-only	GNU GPL version 3 · GPL-3.0-only	GNU GPL 第 3 版 · GPL-3.0-only
@@ -45,3 +44,4 @@ GNU GPL 第 3 版 · GPL-3.0-only	GNU GPL version 3 · GPL-3.0-only	GNU GPL 第 
 完整许可与第三方声明	Licenses and third-party notices	ライセンスとサードパーティの表記
 包含应用、字体、图标和依赖的许可文本。	Includes the app, fonts, icons and libraries.	アプリ、フォント、アイコン、ライブラリを含みます。
 导出全部	Export all	すべて書き出す
+管理播放设备、启动与关闭方式。	Manage playback devices, startup and closing behavior.	再生デバイス、起動と終了時の動作を設定します。

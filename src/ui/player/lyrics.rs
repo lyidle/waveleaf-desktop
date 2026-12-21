@@ -1,4 +1,4 @@
-//! Open only the current song's local lyrics when the listener expands the player.
+//! Read local, embedded and enhanced LRC on demand, off the UI thread.
 use gpui_kit::SharedString;
 use lofty::{
     config::{ParseOptions, ParsingMode},
@@ -17,9 +17,10 @@ pub(super) const BLOCK_LINES: usize = 12;
 pub(super) struct Lyrics {
     pub timed: Vec<(u64, SharedString)>,
     pub plain: Arc<[SharedString]>,
+    pub extra: Vec<Extra>,
 }
 
-pub(super) fn read(path: &Path) -> Lyrics {
+fn primary(path: &Path) -> Lyrics {
     for ext in ["lrc", "LRC"] {
         let file = path.with_extension(ext);
         if fs::symlink_metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES)
@@ -108,26 +109,142 @@ fn parse(text: &str) -> Lyrics {
         return Lyrics {
             timed,
             plain: blocks,
+            ..Default::default()
         };
     }
     for (time, _) in &mut timed {
         *time = time.saturating_add_signed(-i64::from(offset));
     }
     timed.sort_by_key(|(ms, _)| *ms);
-    // Keep translations with their original and share repeated timestamp labels.
-    timed.dedup_by(|(t, line), (prev, text)| {
-        if t != prev {
-            return false;
+    let mut result = Lyrics::default();
+    for (ms, raw) in timed {
+        let (label, marks) = enhanced(&raw, offset);
+        if label.is_empty() {
+            continue;
         }
-        if text.len() < 1024 && text != line {
-            *text = format!("{text}  /  {line}").into();
+        if let Some((prev, text)) = result.timed.last()
+            && *prev == ms
+        {
+            let e = result.extra.last_mut().unwrap();
+            if text != &label && e.translation.as_ref() != Some(&label) {
+                if e.translation.is_none() {
+                    e.translation = Some(label);
+                } else if e.roman.is_none() {
+                    e.roman = Some(label);
+                }
+            }
+            continue;
         }
-        true
-    });
-    Lyrics {
-        timed,
-        ..Default::default()
+        result.timed.push((ms, label));
+        result.extra.push(Extra {
+            marks,
+            ..Default::default()
+        });
     }
+    result
+}
+
+#[derive(Default)]
+pub(super) struct Extra {
+    pub translation: Option<SharedString>,
+    pub roman: Option<SharedString>,
+    // Absolute time and byte offset into the sanitized UTF-8 label.
+    marks: Vec<(u64, usize)>,
+}
+
+impl Lyrics {
+    pub(super) fn at(&self, position: u64) -> usize {
+        self.timed.partition_point(|(t, _)| *t <= position)
+    }
+    pub(super) fn highlight(&self, index: usize, position: u64, duration: u64) -> usize {
+        let Some((start, label)) = self.timed.get(index) else {
+            return 0;
+        };
+        if position < *start {
+            return 0;
+        }
+        let end = self.timed.get(index + 1).map(|t| t.0).unwrap_or_else(|| {
+            if duration > *start {
+                duration.min(*start + 10000)
+            } else {
+                *start + 5000
+            }
+        });
+        let mut left = (*start, 0);
+        let mut right = (end, label.len());
+        if let Some(extra) = self.extra.get(index) {
+            let n = extra.marks.partition_point(|(ms, _)| *ms <= position);
+            if n > 0 {
+                left = extra.marks[n - 1];
+            }
+            if let Some(&next) = extra.marks.get(n) {
+                right = next;
+            }
+        }
+        if right.0 <= left.0 || position >= right.0 {
+            return right.1;
+        }
+        let chunk = &label[left.1..right.1];
+        let fraction = (position - left.0) as f64 / (right.0 - left.0) as f64;
+        let count = ((fraction * chunk.chars().count() as f64).floor() as usize).saturating_add(1);
+        left.1
+            + chunk
+                .char_indices()
+                .nth(count)
+                .map_or(chunk.len(), |(k, _)| k)
+    }
+}
+
+fn enhanced(raw: &SharedString, offset: i32) -> (SharedString, Vec<(u64, usize)>) {
+    if !raw.contains('<') {
+        return (raw.clone(), Vec::new());
+    }
+    let mut body = String::new();
+    let mut rest = raw.as_str();
+    let mut marks = Vec::new();
+    while let Some((prefix, tail)) = rest.split_once('<') {
+        body.push_str(prefix);
+        if let Some((tag, after)) = tail.split_once('>')
+            && let Some(ms) = timestamp(tag)
+        {
+            let ms = ms.saturating_add_signed(-i64::from(offset));
+            if marks.last().is_none_or(|&(old, _)| old <= ms) {
+                marks.push((ms, body.len()));
+            }
+            rest = after;
+        } else {
+            body.push('<');
+            rest = tail;
+        }
+    }
+    body.push_str(rest);
+    (body.into(), marks)
+}
+
+pub(super) fn read(path: &Path) -> Lyrics {
+    let mut lines = primary(path);
+    if lines.timed.is_empty() {
+        return lines;
+    }
+    // Explicit companion files take precedence over same-time companion lines.
+    for (ext, roman) in [("trans.lrc", false), ("roma.lrc", true)] {
+        let other = path.with_extension(ext);
+        if fs::symlink_metadata(&other).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES)
+            && let Ok(text) = fs::read_to_string(other)
+        {
+            for (time, label) in parse(&text).timed {
+                if let Ok(idx) = lines.timed.binary_search_by_key(&time, |(t, _)| *t) {
+                    let extra = &mut lines.extra[idx];
+                    if roman {
+                        extra.roman = Some(label);
+                    } else {
+                        extra.translation = Some(label);
+                    }
+                }
+            }
+        }
+    }
+    lines
 }
 
 #[cfg(test)]
@@ -136,7 +253,8 @@ mod tests {
     #[test]
     fn repeated_timestamps_offset_and_translation() {
         let l = parse("\u{feff}[ti:test]\n[00:04.5][00:01.04]一\n[00:04.500]two\n[offset:40]");
-        assert_eq!(l.timed, [(1000, "一".into()), (4460, "一  /  two".into())]);
+        assert_eq!(l.timed, [(1000, "一".into()), (4460, "一".into())]);
+        assert_eq!(l.extra[1].translation.as_deref(), Some("two"));
         assert!(l.plain.is_empty());
         assert_eq!(timestamp("00:61.3"), None);
         assert_eq!(timestamp("invalid"), None);
@@ -171,11 +289,26 @@ mod tests {
         assert_eq!(mixed.timed[0].1.as_str(), "海".repeat(256));
     }
     #[test]
+    fn progressive_position_accepts_multibyte_and_repeated_lyrics() {
+        let lyrics = parse(
+            "[00:00]<00:00>青<00:01>山<00:03>\n[00:00]blue hills\n[00:00]qing shan\n[00:03]海",
+        );
+        assert_eq!(lyrics.timed[0].1.as_str(), "青山");
+        assert_eq!(lyrics.highlight(0, 500, 4000), 3);
+        assert_eq!(lyrics.highlight(0, 1050, 4000), 6);
+        assert_eq!(lyrics.extra[0].roman.as_deref(), Some("qing shan"));
+    }
+    #[test]
     fn prefers_sidecar_without_touching_track() -> std::io::Result<()> {
         let tmp = tempfile::tempdir()?;
         let track = tmp.path().join("Test.wav");
         fs::write(track.with_extension("lrc"), "[00:02]Demo")?;
-        assert_eq!(read(&track).timed, [(2000, "Demo".into())]);
+        fs::write(track.with_extension("trans.lrc"), "[00:02]Text")?;
+        fs::write(track.with_extension("roma.lrc"), "[00:02]Roman")?;
+        let lyrics = read(&track);
+        assert_eq!(lyrics.timed, [(2000, "Demo".into())]);
+        assert_eq!(lyrics.extra[0].translation.as_deref(), Some("Text"));
+        assert_eq!(lyrics.extra[0].roman.as_deref(), Some("Roman"));
         assert!(!track.exists());
         Ok(())
     }

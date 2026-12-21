@@ -11,6 +11,7 @@ use std::{
 // Only these fields change without a synchronous Store::save. Avoid cloning the
 // entire favorites set and palette collection on each track or volume change.
 struct Playback {
+    listening: std::sync::Arc<crate::domain::listening::Listening>,
     recent: Vec<PathBuf>,
     volume: u8,
     shuffle: bool,
@@ -57,6 +58,7 @@ impl Writer {
                         }
                         let update = queue.lock().unwrap().pending.take().unwrap();
                         current.recent = update.recent;
+                        current.listening = update.listening;
                         current.volume = update.volume;
                         current.shuffle = update.shuffle;
                         current.repeat_one = update.repeat_one;
@@ -110,6 +112,7 @@ impl Writer {
 
     pub fn enqueue(&self, cfg: &Config) -> Result<()> {
         let update = Playback {
+            listening: cfg.listening.clone(),
             recent: cfg.recent.clone(),
             volume: cfg.volume,
             shuffle: cfg.shuffle,

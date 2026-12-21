@@ -4,8 +4,10 @@ use super::files;
 use async_channel::Sender;
 use lofty::{
     config::{ParseOptions, ParsingMode},
-    file::{AudioFile, TaggedFileExt},
-    prelude::Accessor,
+    file::{AudioFile, FileType, TaggedFile, TaggedFileExt},
+    iff::wav::{WavFile, WavFormat},
+    mp4::{Mp4Codec, Mp4File},
+    prelude::{Accessor, ItemKey},
     probe::Probe,
 };
 use serde::{Deserialize, Serialize};
@@ -23,8 +25,81 @@ use walkdir::WalkDir;
 
 pub const EXTENSIONS: &[&str] = &["mp3", "flac", "wav", "ogg", "oga", "m4a", "mp4"];
 
+/// Classify the actual audio stream. A container such as M4A can contain
+/// compressed or lossless audio. The bit depth alone cannot distinguish them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Encoding {
+    #[default]
+    Unknown,
+    Pcm,
+    Float,
+    Flac,
+    Alac,
+    Aac,
+    Mp3,
+    Vorbis,
+    Opus,
+}
+impl Encoding {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pcm => "PCM",
+            Self::Float => "IEEE Float",
+            Self::Flac => "FLAC",
+            Self::Alac => "ALAC",
+            Self::Aac => "AAC",
+            Self::Mp3 => "MP3",
+            Self::Vorbis => "Vorbis",
+            Self::Opus => "Opus",
+            Self::Unknown => "—",
+        }
+    }
+    fn lossless(self) -> bool {
+        matches!(self, Self::Pcm | Self::Float | Self::Flac | Self::Alac)
+    }
+}
+
+fn metadata(path: &Path, opts: ParseOptions) -> Option<(TaggedFile, Encoding)> {
+    let probe = Probe::open(path).ok()?;
+    // Read the stream type before converting to TaggedFile. The common
+    // properties keep sample rates but discard the MP4 and RIFF subtypes.
+    let encoding = match probe.file_type() {
+        Some(FileType::Mp4) => {
+            let file = Mp4File::read_from(&mut probe.into_inner(), opts).ok()?;
+            let encoding = match file.properties().codec() {
+                Some(Mp4Codec::AAC) => Encoding::Aac,
+                Some(Mp4Codec::ALAC) => Encoding::Alac,
+                Some(Mp4Codec::FLAC) => Encoding::Flac,
+                Some(Mp4Codec::MP3) => Encoding::Mp3,
+                _ => Encoding::Unknown,
+            };
+            return Some((file.into(), encoding));
+        }
+        Some(FileType::Wav) => {
+            let file = WavFile::read_from(&mut probe.into_inner(), opts).ok()?;
+            let encoding = match file.properties().format() {
+                WavFormat::PCM => Encoding::Pcm,
+                WavFormat::IEEE_FLOAT => Encoding::Float,
+                _ => Encoding::Unknown,
+            };
+            return Some((file.into(), encoding));
+        }
+        Some(FileType::Flac) => Encoding::Flac,
+        Some(FileType::Mpeg) => Encoding::Mp3,
+        Some(FileType::Vorbis) => Encoding::Vorbis,
+        Some(FileType::Opus) => Encoding::Opus,
+        _ => Encoding::Unknown,
+    };
+    Some((probe.options(opts).read().ok()?, encoding))
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Tags {
+    /// First discovery time in Unix milliseconds, retained across metadata refreshes.
+    pub added: u64,
+    pub album_artist: String,
+    pub channels: u8,
+    pub encoding: Encoding,
     pub unreadable: bool,
     pub partial: bool,
     pub title: String,
@@ -48,10 +123,11 @@ pub struct Track {
 impl Track {
     fn refresh_search(&mut self) {
         self.search = format!(
-            "{}\n{}\n{}\n{}",
+            "{}\n{}\n{}\n{}\n{}",
             self.tags.title,
             self.tags.artist,
             self.tags.album,
+            self.tags.album_artist,
             self.path.file_stem().unwrap_or_default().to_string_lossy()
         )
         .to_lowercase();
@@ -59,6 +135,9 @@ impl Track {
     pub fn apply(&mut self, tags: Tags) {
         self.tags = tags;
         self.refresh_search();
+    }
+    pub fn lossless(&self) -> bool {
+        !self.tags.unreadable && self.tags.encoding.lossless()
     }
     pub fn format(&self) -> String {
         self.path
@@ -71,18 +150,21 @@ impl Track {
         let opts = ParseOptions::new()
             .read_cover_art(false)
             .parsing_mode(ParsingMode::Relaxed);
-        let file = Probe::open(&self.path).ok()?.options(opts).read().ok()?;
+        let (file, encoding) = metadata(&self.path, opts)?;
         let info = file.properties();
         let mut tags = self.tags.clone();
+        tags.encoding = encoding;
         tags.millis = info.duration().as_millis() as u64;
         tags.rate = info.sample_rate().unwrap_or(0);
+        tags.channels = info.channels().unwrap_or(0);
         if let Some(available) =
             crate::audio::length::available_ms(&self.path, self.size, tags.rate)
-            && available < tags.millis
+            // One packet of rounding or encoder padding is not missing music.
+            && available.saturating_add(100) < tags.millis
         {
             tags.millis = available;
-            tags.partial = true;
-            tags.unreadable = available == 0;
+            // A failed packet walk does not prove decoding will fail.
+            tags.partial = available > 0;
         }
         tags.bits = info.bit_depth().unwrap_or(0);
         tags.kbps = info.audio_bitrate().unwrap_or(0);
@@ -90,9 +172,11 @@ impl Track {
             if let Some(title) = tag.title().filter(|v| !v.trim().is_empty()) {
                 tags.title = clean(&title);
             }
-            if let Some(artist) = tag.artist().filter(|v| !v.trim().is_empty()) {
-                tags.artist = clean(&artist);
+            let artists = credits(tag.get_strings(ItemKey::TrackArtist));
+            if !artists.is_empty() {
+                tags.artist = artists;
             }
+            tags.album_artist = credits(tag.get_strings(ItemKey::AlbumArtist));
             if let Some(album) = tag.album() {
                 tags.album = clean(&album);
             }
@@ -108,6 +192,30 @@ fn clean(s: &str) -> String {
         .take(512)
         .collect()
 }
+// Repeated Vorbis fields and null-separated ID3 values are both used for
+// collaborations. Bound the complete display value just like a single tag.
+fn credits<'a>(fields: impl Iterator<Item = &'a str>) -> String {
+    let mut out = String::new();
+    let mut remaining = 512;
+    let mut seen = HashSet::new();
+    for field in fields.flat_map(|v| v.split('\0')) {
+        let name = clean(field);
+        if name.is_empty() || !seen.insert(name.to_lowercase()) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('、');
+            remaining -= 1;
+        }
+        out.extend(name.chars().take(remaining));
+        remaining = 512 - out.chars().count();
+        if remaining < 2 {
+            break;
+        }
+    }
+    out
+}
+
 fn fallback(path: &Path) -> Tags {
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     let (artist, title) = name
@@ -186,6 +294,10 @@ impl Scanner {
         let mut seen = HashSet::new();
         let mut skipped = 0;
         let mut pending = 0;
+        let now = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
         for root in roots {
             if cancelled() {
                 return;
@@ -234,13 +346,18 @@ impl Scanner {
                     .unwrap_or(0);
                 let (path, tags) = match cache.remove_entry(path) {
                     Some((path, (len, stamp, tags)))
-                        if stamp == modified && modified != 0 && len == size && tags.millis > 0 =>
+                        if stamp == modified
+                            && modified != 0
+                            && len == size
+                            && tags.millis > 0
+                            && !tags.unreadable =>
                     {
                         (path, tags)
                     }
-                    _ => {
+                    old => {
                         pending += 1;
-                        let tags = fallback(path);
+                        let mut tags = fallback(path);
+                        tags.added = old.map_or(now, |(_, (_, _, t))| t.added);
                         (entry.into_path(), tags)
                     }
                 };
@@ -312,7 +429,7 @@ impl Scanner {
                 continue;
             }
             let mut tags = t.read().unwrap_or_else(|| t.tags.clone());
-            if tags.millis == 0 && !tags.unreadable {
+            if tags.millis == 0 {
                 // Tag readers and playback decoders support different levels of
                 // damaged headers. Mark an item unavailable only if decoding fails.
                 use rodio::Source;
@@ -324,6 +441,8 @@ impl Scanner {
                         .total_duration()
                         .map(|d| d.as_millis() as u64)
                         .unwrap_or(0);
+                    tags.rate = decoder.sample_rate();
+                    tags.channels = decoder.channels().try_into().unwrap_or(0);
                     tags.unreadable = decoder.next().is_none();
                 } else {
                     tags.unreadable = true;
@@ -389,6 +508,135 @@ mod tests {
         }
         assert!(finished);
         (tracks, pending, skipped)
+    }
+
+    // RFC 9639 §§8–9, mono PCM with constant zero subframes. Keep a
+    // valid duration and seek point in the header even if the last frames
+    // are absent. These fixtures need no external codecs or local music.
+    fn silent_flac(frames: u8) -> Vec<u8> {
+        let mut data = b"fLaC\0\0\0\x22".to_vec();
+        data.extend([0x10, 0, 0x10, 0, 0, 0, 11, 0, 0, 11]);
+        let info = (44100u64 << 44) | (15 << 36) | (64 * 4096);
+        data.extend(info.to_be_bytes());
+        data.extend([0; 16]);
+        data.extend([0x83, 0, 0, 18]);
+        data.extend((48u64 * 4096).to_be_bytes());
+        data.extend((48u64 * 11).to_be_bytes());
+        data.extend([0x10, 0]);
+        for index in 0..frames {
+            let mut frame = vec![0xff, 0xf8, 0xc9, 0x08, index];
+            let mut header = 0u8;
+            for &v in &frame {
+                header ^= v;
+                for _ in 0..8 {
+                    header = (header << 1) ^ if header & 0x80 != 0 { 7 } else { 0 };
+                }
+            }
+            frame.extend([header, 0, 0, 0]);
+            let mut footer = 0u16;
+            for &v in &frame {
+                footer ^= u16::from(v) << 8;
+                for _ in 0..8 {
+                    footer = (footer << 1) ^ if footer & 0x8000 != 0 { 0x8005 } else { 0 };
+                }
+            }
+            frame.extend(footer.to_be_bytes());
+            data.extend(frame);
+        }
+        data
+    }
+
+    #[test]
+    fn all_credits_are_searchable_after_scanning_and_reopening() -> Result<()> {
+        let home = tempfile::tempdir_in(env!("OUT_DIR"))?;
+        let folder = home.path().join("songs");
+        fs::create_dir(&folder)?;
+        let mut data = silent_flac(64);
+        let fields = [
+            "TITLE=0",
+            "ARTIST=River",
+            "ARTIST=云泊",
+            "ARTIST=RIVER",
+            "ALBUMARTIST=Echo",
+            "ALBUMARTIST=南屿",
+        ];
+        let mut comments = vec![0u8; 4]; // empty vendor
+        comments.extend((fields.len() as u32).to_le_bytes());
+        for field in fields {
+            comments.extend((field.len() as u32).to_le_bytes());
+            comments.extend(field.as_bytes());
+        }
+        let header = (0x0400_0000 | comments.len() as u32).to_be_bytes();
+        data.splice(42..42, header.into_iter().chain(comments));
+        fs::write(folder.join("sample.flac"), data)?;
+        for pending in [1, 0] {
+            let (tracks, count, skipped) = read(vec![folder.clone()], home.path());
+            assert_eq!((tracks.len(), count, skipped), (1, pending, 0));
+            let track = &tracks[0];
+            assert_eq!(track.tags.title, "0");
+            assert_eq!(track.tags.artist, "River、云泊");
+            assert_eq!(track.tags.album_artist, "Echo、南屿");
+            assert!(track.search.contains("云泊") && track.search.contains("南屿"));
+        }
+        assert_eq!(credits(["  A\0 B \0a", "B", ""].into_iter()), "A、B");
+        assert_eq!(
+            credits(["0", &"云".repeat(600)].into_iter())
+                .chars()
+                .count(),
+            512
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn lossless_share_depends_on_the_stream_in_the_container() {
+        let mut track = Track {
+            path: "release.m4a".into(),
+            size: 100,
+            modified: 0,
+            tags: Tags {
+                bits: 16,
+                encoding: Encoding::Aac,
+                ..Default::default()
+            },
+            search: String::new(),
+        };
+        assert!(!track.lossless());
+        track.tags.encoding = Encoding::Alac;
+        assert!(track.lossless());
+        track.tags.unreadable = true;
+        assert!(!track.lossless());
+    }
+
+    #[test]
+    fn five_playable_partial_files_are_not_decode_failures() -> Result<()> {
+        let home = tempfile::tempdir_in(env!("OUT_DIR"))?;
+        let folder = home.path().join("partial");
+        fs::create_dir(&folder)?;
+        fs::write(folder.join("full.flac"), silent_flac(64))?;
+        for n in 24..29 {
+            let path = folder.join(format!("cut-{n}.flac"));
+            fs::write(&path, silent_flac(n))?;
+            let source = rodio::Decoder::try_from(fs::File::open(path)?)?;
+            assert!(source.take(4096).eq(std::iter::repeat_n(0., 4096)));
+        }
+        fs::write(folder.join("invalid.flac"), b"invalid")?;
+        for pending in [7, 1] {
+            let (tracks, count, skipped) = read(vec![folder.clone()], home.path());
+            assert_eq!((tracks.len(), count, skipped), (7, pending, 0));
+            assert_eq!(tracks.iter().filter(|t| t.tags.unreadable).count(), 1);
+            assert_eq!(tracks.iter().filter(|t| t.tags.partial).count(), 5);
+            for t in tracks {
+                if t.tags.partial {
+                    assert!(!t.tags.unreadable);
+                    assert!((1800..2700).contains(&t.tags.millis), "{}", t.tags.millis);
+                }
+                if t.tags.unreadable {
+                    assert_eq!(t.path, folder.join("invalid.flac"));
+                }
+            }
+        }
+        Ok(())
     }
 
     #[cfg(feature = "qa")]

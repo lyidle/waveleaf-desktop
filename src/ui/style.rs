@@ -1,3 +1,4 @@
+use crate::ui::popup::MenuHint as _;
 use gpui_kit::{
     component::{Theme, ThemeMode},
     prelude::FluentBuilder,
@@ -19,54 +20,45 @@ pub struct Ink {
     pub dark: bool,
 }
 pub(crate) use crate::domain::color::blend;
-fn luminance(c: u32) -> f32 {
-    let f = |s: u32| {
-        let v = ((c >> s) & 255) as f32 / 255.;
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * f(16) + 0.7152 * f(8) + 0.0722 * f(0)
-}
-fn contrast(a: u32, b: u32) -> f32 {
-    let x = luminance(a);
-    let y = luminance(b);
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
+#[cfg(test)]
+use crate::domain::tones::contrast;
+use crate::domain::tones::{PRESETS, Surface, on_color};
 impl Ink {
     pub fn new(color: u32, dark: bool) -> Self {
-        let neutral = if dark { 0xffffff } else { 0x000000 };
-        let card = if dark { 0x1d202a } else { 0xffffff };
-        let mut primary = color;
-        for i in 0..=20 {
-            primary = blend(color, neutral, i * 5);
-            if contrast(primary, card) >= 4.6 {
-                break;
-            }
-        }
-        let tint = blend(card, color, if dark { 20 } else { 10 });
+        Self::surface(
+            Surface::new(color, Default::default(), Some(PRESETS[0]), dark),
+            dark,
+        )
+    }
+    pub(super) fn surface(p: Surface, dark: bool) -> Self {
         Self {
-            bg: blend(
-                if dark { 0x11141c } else { 0xf7f8fb },
-                color,
-                if dark { 3 } else { 1 },
-            ),
-            card,
-            ink: if dark { 0xe8eaf1 } else { 0x192236 },
-            sub: if dark { 0xa5adbf } else { 0x657188 },
-            border: if dark { 0x323744 } else { 0xe4e8ef },
-            accent: primary,
-            tint,
-            white: if dark { 0x10131a } else { 0xffffff },
-            green: if dark { 0x46d6af } else { 0x108563 },
-            red: if dark { 0xff858b } else { 0xc1424d },
-            orange: if dark { 0xeab662 } else { 0xb75c0c },
+            bg: p.bg,
+            card: p.paper,
+            ink: p.text,
+            sub: p.sub,
+            border: p.border,
+            accent: p.accent,
+            tint: p.tint,
+            white: on_color(p.accent),
+            green: if dark { 0x67debc } else { 0x116445 },
+            red: if dark { 0xff959e } else { 0xae2e45 },
+            orange: if dark { 0xffc576 } else { 0x92450b },
             dark,
         }
     }
+    pub(crate) fn menu(self) -> super::popup::Colors {
+        super::popup::Colors {
+            paper: self.card,
+            text: self.ink,
+            sub: self.sub,
+            hover: self.tint,
+            accent: self.accent,
+            border: self.border,
+            danger: self.red,
+        }
+    }
     pub fn apply(&self, cx: &mut App) {
+        cx.set_global(self.menu());
         if Theme::global(cx).is_dark() != self.dark {
             Theme::change(
                 if self.dark {
@@ -81,16 +73,85 @@ impl Ink {
         Theme::update(cx, |theme| {
             theme.font_family = super::font::FAMILY.into();
             theme.mono_font_family = super::font::FAMILY.into();
-            theme.colors.title_bar = rgb(self.card).into();
-            theme.colors.title_bar_border = rgb(self.border).into();
-            theme.colors.primary = rgb(self.accent).into();
-            theme.colors.primary_foreground = rgb(self.white).into();
-            theme.colors.ring = rgb(self.accent).into();
-            theme.colors.background = rgb(self.card).into();
-            theme.colors.foreground = rgb(self.ink).into();
-            theme.colors.border = rgb(self.border).into();
-            theme.colors.tab_foreground = rgb(self.sub).into();
-            theme.colors.tab_active_foreground = rgb(self.accent).into();
+            let (paper, bg, fg, sub, border, accent, tint, on) = (
+                self.card,
+                self.bg,
+                self.ink,
+                self.sub,
+                self.border,
+                self.accent,
+                self.tint,
+                self.white,
+            );
+
+            let c = &mut theme.colors;
+            let surface = rgb(paper).into();
+            let base = rgb(bg).into();
+            let text = rgb(fg).into();
+            let edge = rgb(border).into();
+            let action = rgb(accent).into();
+            let label = rgb(on).into();
+            let highlight = rgb(tint).into();
+            let quiet = rgb(sub).into();
+            let hover = rgb(blend(paper, accent, 7)).into();
+            c.title_bar = surface;
+            c.title_bar_border = edge;
+            c.window_border = edge;
+            c.primary = action;
+            c.primary_foreground = label;
+            c.ring = action;
+            c.caret = action;
+            c.background = surface;
+            c.foreground = text;
+            c.border = edge;
+            c.input = edge;
+            c.tab = base;
+            c.tab_bar = base;
+            c.tab_active = surface;
+            c.tab_foreground = quiet;
+            c.tab_bar_segmented = base;
+            c.tab_active_foreground = action;
+            c.accent = highlight;
+            c.accent_foreground = action;
+            c.muted = base;
+            c.muted_foreground = quiet;
+            c.secondary = base;
+            c.secondary_foreground = text;
+            c.secondary_active = highlight;
+            c.secondary_hover = hover;
+            c.button = surface;
+            c.button_foreground = text;
+            c.button_hover = hover;
+            c.button_active = highlight;
+            c.button_primary = action;
+            c.button_primary_foreground = label;
+            c.button_primary_hover = rgb(blend(accent, on, 8)).into();
+            c.button_primary_active = rgb(blend(accent, fg, 13)).into();
+            c.button_secondary = base;
+            c.button_secondary_hover = hover;
+            c.button_secondary_active = highlight;
+            c.button_secondary_foreground = text;
+            c.popover = surface;
+            c.popover_foreground = text;
+            c.group_box = surface;
+            c.group_box_foreground = text;
+            c.list = surface;
+            c.list_head = base;
+            c.list_hover = hover;
+            c.list_active = highlight;
+            c.list_active_border = edge;
+            c.list_highlight_foreground = action;
+            c.sidebar = base;
+            c.sidebar_border = edge;
+            c.sidebar_foreground = text;
+            c.sidebar_accent = highlight;
+            c.sidebar_accent_foreground = action;
+            c.progress_bar = action;
+            c.slider_bar = action;
+            c.slider_thumb = action;
+            c.scrollbar_thumb = rgb(blend(paper, sub, 48)).into();
+            c.scrollbar_thumb_hover = quiet;
+            c.selection = rgb(accent).opacity(0.22).into();
         });
     }
 }
@@ -102,13 +163,13 @@ pub(crate) struct PageMotion {
     started: Option<std::time::Instant>,
 }
 impl PageMotion {
-    pub fn apply(&mut self, page: u8, child: Div, w: &mut Window) -> Div {
+    pub fn apply(&mut self, page: u8, child: Div, w: &mut Window, cx: &App) -> Div {
         if self.page.replace(page).is_some_and(|old| old != page) {
             self.started = Some(std::time::Instant::now());
         }
         if let Some(start) = self.started {
             let t = start.elapsed().as_secs_f32() / 0.17;
-            if t < 1. {
+            if t < 1. && w.is_visible() && !cx.reduce_motion() {
                 w.request_animation_frame();
                 let left = (1. - t).powi(3);
                 return child
@@ -153,6 +214,13 @@ pub fn title(t: impl Into<SharedString>, n: f32, color: u32) -> Div {
     text(t, n, color).font_weight(FontWeight::SEMIBOLD)
 }
 pub fn glyph(icon: &str, n: f32, color: u32) -> Svg {
+    #[cfg(any(test, all(feature = "qa", debug_assertions)))]
+    assert!(
+        Icons
+            .load(&format!("icons/{icon}.svg"))
+            .is_ok_and(|data| data.is_some()),
+        "Missing UI icon {icon}"
+    );
     svg()
         .path(format!("icons/{icon}.svg"))
         .size(px(n))
@@ -234,24 +302,23 @@ pub fn login_choices(
         };
         let choose = choose.clone();
         group = group.child(
-            clickable(
-                format!("login-{mode:?}"),
-                if selected { i.tint } else { i.card },
-                i.bg,
-            )
-            .w(px(width))
-            .h(px(30.))
-            .rounded_full()
-            .flex_shrink_0()
-            .justify_center()
-            .text_size(px(13.))
-            .text_color(rgb(fg))
-            .when(selected, |d| d.font_weight(FontWeight::SEMIBOLD))
-            .role(Role::RadioButton)
-            .aria_label(mode.label())
-            .aria_toggled(selected.into())
-            .child(mode.label())
-            .on_click(move |_, _, cx| choose(mode, cx)),
+            switch_hit(format!("login-{mode:?}"))
+                .hover(move |v| v.text_color(rgb(if selected { i.ink } else { i.accent })))
+                .w(px(width))
+                .h(px(30.))
+                .rounded_full()
+                .flex_shrink_0()
+                .justify_center()
+                .text_size(px(13.))
+                .text_color(rgb(fg))
+                .when(selected, |d| {
+                    d.bg(rgb(i.tint)).font_weight(FontWeight::SEMIBOLD)
+                })
+                .role(Role::RadioButton)
+                .aria_label(mode.label())
+                .aria_toggled(selected.into())
+                .child(mode.label())
+                .on_click(move |_, _, cx| choose(mode, cx)),
         );
     }
     col()
@@ -296,6 +363,10 @@ pub fn button(
     i: Ink,
     main: bool,
 ) -> Stateful<Div> {
+    let name = name.into();
+    if name.is_empty() && !icon.is_empty() {
+        return action(id, name, icon, i.sub, i.accent).size(px(34.));
+    }
     let bg = if main { i.accent } else { i.card };
     let fg = if main { i.white } else { i.ink };
     let hover = if main { blend(fg, bg, 13) } else { i.accent };
@@ -310,6 +381,14 @@ pub fn button(
         d = d.border_1().border_color(rgb(i.border))
     }
     d
+}
+pub fn switch_hit(id: impl Into<SharedString>) -> Stateful<Div> {
+    let id = id.into();
+    row()
+        .id(id.clone())
+        .debug_selector(|| id.to_string())
+        .cursor_pointer()
+        .role(Role::Switch)
 }
 pub fn toggle(on: bool, i: Ink) -> Div {
     let mut d = row()
@@ -356,11 +435,11 @@ mod tests {
 pub use {glyph as icon, text as label, title as strong, toggle as switch};
 gpui_kit::assets::icon_assets!(
     pub KitIcons,
-    [ArrowDown, ArrowUp, ArrowLeft, ArrowRight, ArrowUpDown, BookOpen, FileText, AudioLines, AudioWaveform, Check,
-     ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Clock, Close, Copy, Delete, Disc3, Download, Ellipsis, ExternalLink,
+    [Scissors, Clipboard, File, ArrowDown, ArrowUp, ArrowLeft, ArrowRight, ArrowUpDown, BookOpen, FileText, AudioLines, AudioWaveform, Check,
+     ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Clock, Close, Copy, Delete, Disc3, Download, Eraser, Ellipsis, ExternalLink,
      Eye, EyeOff, Folder, FolderOpen, FolderPlus, HardDrive, Headphones, Heart, Info,
-     Languages, ListMusic, Loader, LocateFixed, Maximize2, Minus, Monitor, Moon, Music, Music2, Palette, Pause, Pencil, Play, Plus, Power, RefreshCw,
-     Repeat, Repeat1, RotateCcw, RotateCw, Search, Settings, Shuffle, SkipBack, SkipForward, Square, Sun,
+     Captions, Lock, LockOpen, Pin, PinOff, Type, MicVocal, FileMusic, ChartColumn, CheckCheck, ClipboardList, CopyPlus, Files, FolderInput, FolderOutput, GalleryHorizontalEnd, ListChecks, ListEnd, ListMinus, ListPlus, ListStart, Music4, UserRound, SlidersHorizontal, Keyboard, Languages, ListMusic, Loader, LocateFixed, Maximize2, Minus, Monitor, Moon, Music, Music2, Palette, Pause, Pencil, Play, Plus, Power, RefreshCw,
+     Repeat, Repeat1, RotateCcw, RotateCw, Search, Settings, Shuffle, SkipBack, SkipForward, Square, SquareCheck, Sun,
      Trash, Upload, Volume1, Volume2, VolumeX, WindowClose, WindowMaximize, WindowMinimize, WindowRestore, X]
 );
 
@@ -391,7 +470,8 @@ pub fn brand(i: Ink, n: f32) -> Div {
 }
 
 pub fn hit(id: impl Into<SharedString>, i: Ink) -> Stateful<Div> {
-    clickable(id, i.card, i.tint)
+    switch_hit(id)
+        .hover(move |s| s.text_color(rgb(i.accent)))
         .role(Role::Button)
         .flex_shrink_0()
         .justify_center()
@@ -403,11 +483,17 @@ pub fn tool(
     i: Ink,
 ) -> Stateful<Div> {
     let hint = hint.into();
-    hit(id, i)
-        .size(px(31.))
-        .aria_label(hint.clone())
-        .tooltip(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
-        .child(glyph(glyph_name, 16., i.sub))
+    {
+        let id = id.into();
+        hit(id.clone(), i)
+            .group(id.clone())
+            .size(px(31.))
+            .aria_label(hint.clone())
+            .menu_hint(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
+            .child(
+                glyph(glyph_name, 16., i.sub).group_hover(id, move |s| s.text_color(rgb(i.accent))),
+            )
+    }
 }
 pub fn panel(i: Ink) -> Div {
     surface(i).p(px(17.)).gap(px(14.)).flex_shrink_0()
@@ -524,12 +610,13 @@ pub fn icon_button(
         .flex_shrink_0()
         .justify_center()
         .cursor_pointer()
-        .hover(move |s| s.bg(rgb(over)))
-        .tooltip(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
-        .child(glyph(name, size, fg))
+        .group(id.clone())
+        .hover(move |s| s.text_color(rgb(over)))
+        .menu_hint(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
+        .child(glyph(name, size, fg).group_hover(id, move |s| s.text_color(rgb(over))))
 }
 
-pub(super) trait Control {
+pub(crate) trait Control {
     fn control(self, id: impl Into<SharedString>) -> Stateful<Div>;
 }
 impl Control for Div {

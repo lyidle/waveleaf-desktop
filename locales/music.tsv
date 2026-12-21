@@ -16,19 +16,20 @@ zh-CN	en	ja
 读取中 {0} / {1}	Reading {0} / {1}	読込中 {0} / {1}
 扫描中…	Scanning…	検索中…
 {0} 首	{0} tracks	{0} 曲
-{0} 首无法读取，{1} 处路径无法访问	Unreadable tracks · {0}  /  Inaccessible paths · {1}	読み込めない曲 {0} 件、アクセスできないパス {1} 件
 没有匹配的歌曲	No matching songs	一致する曲がありません
 点击爱心，收藏喜欢的歌曲	Click a heart to save a favorite	ハートをクリックしてお気に入りに追加
 播放过的歌曲会出现在这里	Songs you play will appear here	再生した曲がここに表示されます
 此文件夹中没有找到歌曲	No songs in this folder	このフォルダーに曲がありません
 歌曲	Song	曲名
-歌手	Artist	アーティスト
-专辑	Album	アルバム
+艺术家	Artists	アーティスト
+艺术家名	Artist	アーティスト
+专辑	Albums	アルバム
+专辑名	Album	アルバム
 时长	Time	時間
-未知歌手	Unknown artist	不明なアーティスト
+未知艺术家	Unknown artist	不明なアーティスト
 取消收藏	Remove from favorites	お気に入りから外す
 收藏	Add to favorites	お気に入りに追加
-搜索歌曲、歌手、专辑	Songs, artists, albums	曲、歌手、アルバムを検索
+搜索歌曲、艺术家、专辑	Songs, artists, albums	曲、アーティスト、アルバムを検索
 全部歌曲	All songs	すべての曲
 我的收藏	Favorites	お気に入り
 最近播放	Recent	再生履歴
@@ -60,5 +61,54 @@ zh-CN	en	ja
 许可已导出	Licenses exported	ライセンスを書き出しました
 卸载听澜	Uninstall Waveleaf	ウェーブリーフをアンインストール
 关闭提示	Dismiss	閉じる
-文件不完整，时长仅计可播放部分	Incomplete file. Only playable audio is timed.	ファイルが不完全です。再生可能な部分の長さを表示します。
-文件不完整	Incomplete file	ファイルが不完全です
+统计	Statistics	統計
+未知专辑	Unknown album	不明なアルバム
+专辑艺人	Album artist	アルバムアーティスト
+文件大小	File size	ファイルサイズ
+添加时间	Date added	追加日時
+修改时间	Date modified	変更日時
+路径	Path	パス
+采样率	Sample rate	サンプルレート
+比特率	Bit rate	ビットレート
+位深	Bit depth	ビット深度
+声道数	Channels	チャンネル数
+读取状态	Read status	読み込み状態
+无法解码，可点击重试	Decode failed. Click to retry.	デコードできません。クリックで再試行できます。
+可播放，时长仅计已读取部分	Playable. Duration reflects the readable portion.	再生できます。読み取れた部分の時間のみを表示しています。
+已读取	Read successfully	読み込み済み
+解码器	Decoder	デコーダー
+输出采样率	Output sample rate	出力サンプルレート
+输出声道数	Output channels	出力チャンネル数
+重采样	Resampling	リサンプリング
+无需重采样	Not required	不要
+应用音量	App volume	アプリ音量
+播放时可查看实际输出	Play this track to see the active output.	再生中に実際の出力を確認できます。
+复制路径	Copy path	パスをコピー
+歌曲信息	Track information	曲の情報
+源音频信息	Source audio	元の音声情報
+音频输出	Audio output	音声出力
+导出歌单	Export playlist	プレイリストを書き出す
+暂无匹配项	No matches	一致する項目がありません
+更多操作	More actions	その他の操作
+返回	Back	戻る
+拖动调整顺序	Drag to reorder	ドラッグで並べ替え
+{0} 位艺术家	{0} artists	アーティスト {0} 組
+{0} 张专辑	{0} albums	アルバム {0} 枚
+{0} 首无法读取	Unreadable tracks: {0}	読み取れない曲 {0} 件
+{0} 处路径无法访问	Inaccessible paths: {0}	アクセスできないパス {0} 件
+检查路径、文件和读取权限后重新扫描。可点击歌曲重试。	Check paths, files and permissions, then rescan. Click a track to retry.	パス、ファイル、アクセス権を確認して再スキャンしてください。曲をクリックすると再試行できます。
+批量操作	Select tracks	一括操作
+排序方式	Sort by	並び順
+按名称排序	Name	名前順
+按数量排序	Track count	曲数順
+按专辑艺人排序	Album artist	アルバムアーティスト順
+默认顺序	Default order	既定の順序
+歌曲名	Title	曲名
+自定义排序	Custom order	カスタム順
+降序	Descending	降順
+升序	Ascending	昇順
+文件格式	File format	ファイル形式
+音频编码	Audio codec	音声コーデック
+上次输出设备	Last output	前回の出力先
+音频接口	Output API	出力 API
+采样格式	Sample format	サンプル形式

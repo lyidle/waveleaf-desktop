@@ -13,6 +13,12 @@ use std::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub player_style: super::lyrics::PlayerStyle,
+    pub desktop: super::lyrics::Desktop,
+    pub pinned: bool,
+    pub keys: super::shortcuts::Bindings,
+    pub catalog: super::catalog::Catalog,
+    pub listening: std::sync::Arc<super::listening::Listening>,
     pub language: Language,
     pub login: crate::platform::login::Login,
     pub login_owner: Option<String>,
@@ -32,7 +38,13 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            player_style: Default::default(),
+            desktop: Default::default(),
+            pinned: true,
+            catalog: Default::default(),
+            listening: Default::default(),
             language: Language::System,
+            keys: Default::default(),
             login: Default::default(),
             login_owner: None,
             minimize_to_tray: None,
@@ -64,8 +76,22 @@ impl Config {
             .then(|| crate::platform::login::identity(exe));
     }
     pub fn validate(&self) -> Result<()> {
+        self.catalog.validate()?;
+        self.desktop.validate()?;
+        ensure!(self.player_style.valid(), tr("歌词样式超出范围"));
+        ensure!(
+            self.listening.tracks.keys().all(|p| p.is_absolute()),
+            tr("音乐库路径应为绝对路径")
+        );
         self.colors.validate()?;
-        ensure!(self.mode <= 2 && self.volume <= 100, tr("设置值超出范围"));
+        self.keys.validate_all()?;
+        ensure!(
+            self.mode <= 2
+                && self.volume <= 100
+                && self.output.len() <= 2048
+                && !self.output.chars().any(char::is_control),
+            tr("设置值超出范围")
+        );
         ensure!(
             self.recent.len() <= MAX_RECENT
                 && self.roots.iter().collect::<HashSet<_>>().len() == self.roots.len(),

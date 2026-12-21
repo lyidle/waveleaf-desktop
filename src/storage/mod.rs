@@ -1,6 +1,8 @@
+pub mod diagnostics;
 pub mod files;
 pub mod library;
 mod location;
+pub mod operations;
 mod writer;
 use crate::domain::config::Config;
 use crate::i18n::{Message, tf};
@@ -96,6 +98,9 @@ pub struct Store {
     _lock: fs::File,
 }
 impl Store {
+    pub fn mark_running(&self) -> bool {
+        crate::incident::mark(&self.root, &self._lock)
+    }
     pub fn open(root: PathBuf) -> Result<(Self, Config)> {
         fs::create_dir_all(&root).with_context(|| Message::new("无法创建数据目录"))?;
         let root = normal_path(&root)?;
@@ -111,7 +116,9 @@ impl Store {
             .open(root.join("waveleaf.lock"))?;
         fs2::FileExt::try_lock_exclusive(&lock)
             .with_context(|| Message::new("此数据目录已由另一个听澜窗口使用"))?;
-        let settings = Self::read_settings(&root)?.unwrap_or_default();
+        let settings = Self::read_settings(&root)
+            .inspect_err(|_| diagnostics::record(&root, diagnostics::Event::SettingsFailed))?
+            .unwrap_or_default();
         Ok((
             Self {
                 root,

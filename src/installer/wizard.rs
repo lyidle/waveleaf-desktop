@@ -74,10 +74,8 @@ pub fn show(remove: bool) -> Result<()> {
             .join("target")
             .join("qa");
         Install {
-            dir: root.join("Programs").join("Waveleaf"),
             data: Some(root.join("Waveleaf Data")),
-            desktop: false,
-            menu: cfg!(windows),
+            ..Install::fresh(root.join("Programs").join("Waveleaf"))
         }
     } else if remove {
         deploy::current()?.spec
@@ -122,9 +120,14 @@ pub fn show(remove: bool) -> Result<()> {
             if !activate {
                 crate::platform::background_window(w);
             }
-            Ink::new(0x5264dc, dark(0, w)).apply(cx);
+            Ink::new(crate::domain::themes::PRESETS[0].seed, setup_dark(w)).apply(cx);
             let window = cx.new(|cx| {
                 let wizard: WeakEntity<Wizard> = cx.weak_entity();
+                cx.observe_window_appearance(w, |_: &mut Wizard, w, cx| {
+                    Ink::new(crate::domain::themes::PRESETS[0].seed, setup_dark(w)).apply(cx);
+                    cx.notify();
+                })
+                .detach();
                 w.on_window_should_close(cx, move |_, cx| {
                     wizard.upgrade().is_none_or(|v| !v.read(cx).locked())
                 });
@@ -141,10 +144,10 @@ pub fn show(remove: bool) -> Result<()> {
                         use crate::i18n::{Language, tag};
                         let original = tag();
                         let title_before = language::title();
-                        let (selected, y) = if original == "en" {
-                            (Language::Japanese, 201.)
+                        let selected = if original == "en" {
+                            Language::Japanese
                         } else {
-                            (Language::English, 173.)
+                            Language::English
                         };
                         for name in [
                             "setup",
@@ -165,9 +168,17 @@ pub fn show(remove: bool) -> Result<()> {
                             "remove-selected",
                         ] {
                             if matches!(name, "setup-languages" | "remove-languages") {
-                                cx.update(|w, cx| ui::qa::tap(w, cx, 643., 80.)).unwrap();
+                                cx.update(|w, cx| ui::qa::press(w, cx, "setup-switch-language"))
+                                    .unwrap();
                             } else if matches!(name, "setup-selected" | "remove-selected") {
-                                cx.update(|w, cx| ui::qa::tap(w, cx, 604., y)).unwrap();
+                                cx.update(|w, cx| {
+                                    ui::qa::press(
+                                        w,
+                                        cx,
+                                        &format!("setup-locale-{}", selected as usize),
+                                    )
+                                })
+                                .unwrap();
                             }
                             if name == "integration" {
                                 // Destination validation completes off the UI thread.
@@ -272,6 +283,8 @@ pub fn show(remove: bool) -> Result<()> {
                                     s.show_installations(Vec::new(), w, cx);
                                     s.submit(w, cx);
                                 } else if name == "options" {
+                                    assert_eq!(s.spec.desktop, cfg!(windows));
+                                    assert_eq!(s.spec.menu, cfg!(windows));
                                     s.submit(w, cx);
                                 } else if name == "integration" {
                                     // Set the view only, without deploying or registering anything.
@@ -448,7 +461,7 @@ impl Wizard {
     }
 
     fn welcome(&self, i: Ink) -> Div {
-        let mut card = panel(i).gap(px(20.));
+        let mut card = panel(i).p(px(22.)).gap(px(23.));
         let features = [
             (
                 "folder-open",
@@ -473,7 +486,13 @@ impl Wizard {
                 .gap(px(4.))
                 .child(strong(name, 16., i.ink))
                 .child(label(body, 14., i.sub));
-            card = card.child(row().gap(px(14.)).child(Self::badge(glyph, i)).child(text));
+            card = card.child(
+                row()
+                    .py(px(4.))
+                    .gap(px(16.))
+                    .child(Self::badge(glyph, i))
+                    .child(text),
+            );
         }
         card
     }
@@ -649,9 +668,47 @@ impl Wizard {
         .detach();
     }
 }
+fn setup_dark(w: &Window) -> bool {
+    #[cfg(all(feature = "qa", debug_assertions))]
+    if std::env::var_os("WAVELEAF_QA_DARK_SETUP").is_some() {
+        return true;
+    }
+    dark(0, w)
+}
+
+impl Wizard {
+    // Only a fresh install follows these four stages. Maintenance and
+    // upgrading have their own choices, with no path or startup steps.
+    fn progress(&self, i: Ink) -> Option<Div> {
+        if self.remove || !self.existing.is_empty() {
+            return None;
+        }
+        let stage = match self.step {
+            Step::Welcome => 1,
+            Step::Options | Step::Checking => 2,
+            Step::Integration | Step::Busy => 3,
+            Step::Finished => 4,
+            _ => return None,
+        };
+        Some(
+            row()
+                .flex_shrink_0()
+                .gap(px(12.))
+                .child(text(format!("{stage} / 4"), 13., i.sub))
+                .child(row().gap(px(5.)).children((1..=4).map(|index| {
+                    div()
+                        .rounded_full()
+                        .w(px(24.))
+                        .h(px(4.))
+                        .bg(rgb(if index <= stage { i.accent } else { i.border }))
+                }))),
+        )
+    }
+}
+
 impl Render for Wizard {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
-        let i = Ink::new(0x5264dc, dark(0, w));
+        let i = Ink::new(crate::domain::themes::PRESETS[0].seed, setup_dark(w));
         let mut bar = TitleBar::new().bg(rgb(i.card)).border_color(rgb(i.border));
         if cfg!(target_os = "macos") {
             bar = bar.window_controls(false).pl(px(78.));
@@ -666,6 +723,7 @@ impl Render for Wizard {
             .px(px(32.))
             .py(px(20.))
             .gap(px(16.))
+            .flex_shrink_0()
             .child(brand(i, 54.))
             .child(
                 col()
@@ -685,11 +743,16 @@ impl Render for Wizard {
                     )),
             )
             .child(grow())
-            .child(self.language_picker(i, cx));
+            .child(
+                row()
+                    .control("setup-switch-language")
+                    .child(self.language_picker(i, cx)),
+            );
         let mut actions = row()
             .h(px(68.))
             .flex_shrink_0()
-            .px(px(30.))
+            .px(px(32.))
+            .children(self.progress(i))
             .gap(px(10.))
             .bg(rgb(i.card))
             .border_t_1()
@@ -750,7 +813,7 @@ impl Render for Wizard {
             } else {
                 i
             };
-            let proceed = button("proceed", next, "", tone, true).min_w(px(73.));
+            let proceed = button("proceed", next, "", tone, true).min_w(px(82.));
             if self.step == Step::Remove && !self.selection.valid() {
                 actions = actions
                     .child(label(tr("请选择要清理的项目"), 14., i.sub))
@@ -765,10 +828,14 @@ impl Render for Wizard {
             }
         }
         let content = self.content(i, cx);
-        let content = self.motion.apply(self.step as u8, content, w);
+        let content = self.motion.apply(self.step as u8, content, w, cx);
         let mut layout = col()
             .size_full()
-            .bg(rgb(i.bg))
+            .bg(linear_gradient(
+                135.,
+                linear_color_stop(rgb(i.tint), 0.),
+                linear_color_stop(rgb(i.bg), 0.78),
+            ))
             .font_family(font::FAMILY)
             .text_color(rgb(i.ink))
             .text_size(px(15.))
@@ -796,7 +863,7 @@ impl Render for Wizard {
         if self.saving_language {
             actions = actions.opacity(0.55);
         }
-        layout.child(actions)
+        layout.child(actions).child(crate::ui::popup::layer(w, cx))
     }
 }
 

@@ -40,25 +40,27 @@ anyhow = "1"
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets", "test-support"] }
 brotli-decompressor = "6.4"
 directories = "6"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive","rc"] }
 serde_json = "1"
 tempfile = "3"
 walkdir = "2"
-rfd = { version = "0.15", default-features = false }
 sha2 = "0.10"
 raw-window-handle = "0.6"
 fs2 = "0.4"
 fastrand = "2"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock", "std"] }
 async-channel = "2.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+global-hotkey = "=0.10.0"
+trash = { version = "=5.4.0", default-features = false, features = ["coinit_apartmentthreaded"] }
 tray-icon = { version = "=0.27.0", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { version = "0.55", features = ["transactions"] }
 windows = { version = "0.54.0", features = ["Win32_Media_Audio_Endpoints", "Win32_System_Com"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem","Win32_Graphics_Gdi","Win32_Globalization","Win32_UI_Input_KeyboardAndMouse","Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility","Win32_UI_Shell","Win32_System_Threading","Win32_System_Memory","Win32_Security","Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem","Win32_Graphics_Gdi","Win32_UI_Controls","Win32_Globalization","Win32_UI_Input_KeyboardAndMouse","Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility","Win32_UI_Shell","Win32_System_Threading","Win32_System_Memory","Win32_Security","Win32_System_LibraryLoader"] }
 
 [target.'cfg(target_os="macos")'.dependencies]
 libc = "0.2"

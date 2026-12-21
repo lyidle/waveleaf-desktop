@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::popup::MenuHint as _;
 
 fn gradient(a: u32, b: u32) -> Background {
     linear_gradient(
@@ -38,6 +39,7 @@ impl Center {
     fn interactive_bar(&self, index: usize, d: Div, cx: &mut Cx) -> Stateful<Div> {
         let bounds = self.studio.areas[index].clone();
         d.id(("color-field", index))
+            .debug_selector(|| format!("theme-track-{index}"))
             .relative()
             .cursor_pointer()
             .child(
@@ -50,23 +52,47 @@ impl Center {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |v, e: &MouseDownEvent, w, cx| {
-                    v.studio.drag = Some(index);
-                    v.pick_at(index, e.position, w, cx)
+                    cx.stop_propagation();
+                    v.clear_reveal(w);
+                    v.studio.drag.set(Some(index));
+                    v.pick_at(index, e.position, w, cx);
                 }),
             )
-            .on_mouse_move(cx.listener(move |v, e: &MouseMoveEvent, w, cx| {
-                if v.studio.drag == Some(index) && e.pressed_button == Some(MouseButton::Left) {
-                    v.pick_at(index, e.position, w, cx)
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|v, _, _, _| v.studio.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|v, _, _, _| v.studio.drag = None),
-            )
+    }
+
+    // Capture at the window, including the release outside the track. No
+    // view update is scheduled for ordinary pointer movement.
+    fn color_capture(&self, cx: &Cx) -> impl IntoElement + use<> {
+        let view = cx.weak_entity();
+        let gesture = self.studio.drag.clone();
+        canvas(
+            |_, _, _| {},
+            move |_, _, w, _| {
+                let drag = gesture.clone();
+                let moved = view.clone();
+                w.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+                    if !phase.capture() {
+                        return;
+                    }
+                    let Some(index) = drag.get() else { return };
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        drag.set(None);
+                        return;
+                    }
+                    let _ = moved.update(cx, |v, cx| v.pick_at(index, e.position, w, cx));
+                });
+                w.on_mouse_event(move |e: &MouseUpEvent, phase, w, cx| {
+                    if phase.capture()
+                        && e.button == MouseButton::Left
+                        && let Some(index) = gesture.take()
+                    {
+                        let _ = view.update(cx, |v, cx| v.pick_at(index, e.position, w, cx));
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
     }
     pub(super) fn spectrum(&self, cx: &mut Cx) -> Div {
         let d = self.studio.draft;
@@ -143,37 +169,6 @@ impl Center {
                     .child(TextField::new(&self.studio.fields[n])),
             );
         }
-        let mut swatches = row().justify_between();
-        for (n, c) in [
-            0x5264dc, 0x1677ff, 0x0891b2, 0x059669, 0xe48c20, 0xe55754, 0xd34a97, 0x8952d9,
-            0x525b70,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let mut dot = clickable(format!("quick-{n}"), c, c)
-                .size(px(25.))
-                .rounded_full()
-                .justify_center();
-            if c == hsb.rgb() {
-                dot = dot.child(glyph("check", 15., 0xffffff))
-            }
-            swatches = swatches.child(dot.on_click(cx.listener(move |v, _, w, cx| {
-                if c != v.studio.draft.seed.rgb() {
-                    v.studio.draft.seed = Hsb::from_rgb(c);
-                    v.preview(w, cx, true)
-                }
-            })));
-        }
-        let note = if self.studio.invalid {
-            tr("请检查颜色数值和范围")
-        } else {
-            match d.tune.format {
-                1 => tr("色相 0–360°，饱和度与亮度 0–100%"),
-                2 => tr("各通道范围 0–255"),
-                _ => tr("输入六位色值，可包含 #"),
-            }
-        };
         surface(i)
             .flex_shrink_0()
             .w(px(362.))
@@ -195,12 +190,12 @@ impl Center {
                 )),
             ))
             .child(fields)
-            .child(text(
-                note,
-                12.,
-                if self.studio.invalid { i.red } else { i.sub },
-            ))
-            .child(swatches)
+            .children(
+                self.studio
+                    .invalid
+                    .then(|| text(tr("请检查颜色数值和范围"), 12., i.red)),
+            )
+            .child(self.color_capture(cx))
     }
     pub(super) fn modes(&self, cx: &mut Cx) -> Div {
         let i = self.i;
@@ -211,7 +206,12 @@ impl Center {
                 choice(format!("mode{k}"), tr(label), icon, i, k == d.mode as usize)
                     .flex_1()
                     .h(px(36.))
-                    .on_click(cx.listener(move |v, _, w, cx| v.select_mode(k as u8, w, cx))),
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        if v.studio.draft.mode != k as u8 {
+                            v.select_mode(k as u8, w, cx);
+                            v.dissolve(w, cx);
+                        }
+                    })),
             );
         }
         modes
@@ -232,7 +232,8 @@ impl Center {
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if !on {
                             v.studio.draft.tune.tone = k as u8;
-                            v.preview(w, cx, false)
+                            v.preview(w, cx, false);
+                            v.dissolve(w, cx)
                         }
                     })),
             );
@@ -281,23 +282,68 @@ impl Center {
             div().child(TextField::new(&self.studio.name))
         };
         let mut bar = row().h(px(34.)).w_full().gap(px(3.));
-        for (n, c) in [i.ink, i.accent, d.seed.themed(d.tune).rgb(), i.tint, i.bg]
+        for (n, c) in [i.ink, i.accent, i.sub, i.tint, i.bg, i.card]
             .into_iter()
             .enumerate()
         {
-            let band = div().h_full().flex_1().bg(rgb(c));
-            bar = bar.child(match n {
-                0 => band.rounded_l(px(7.)),
-                4 => band.rounded_r(px(7.)),
-                _ => band,
-            })
+            let name = [
+                tr("正文颜色"),
+                tr("强调色"),
+                tr("辅助文字"),
+                tr("选中底色"),
+                tr("页面背景"),
+                tr("卡片背景"),
+            ][n];
+            // The last sample is the card itself. A subtle keyline keeps
+            // matching colors visible without changing their actual fill.
+            let on = crate::domain::tones::on_color(c);
+            let faint = crate::domain::tones::contrast(c, i.card) < 1.4;
+            let edge = crate::domain::color::blend(c, on, if faint { 18 } else { 4 });
+            let group = SharedString::from(format!("preview-swatch-{n}"));
+            let band = div()
+                .h_full()
+                .flex_1()
+                .bg(rgb(c))
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_1()
+                .border_color(rgb(edge))
+                .rounded(px(6.));
+            bar = bar.child(
+                band.control(format!("preview-color-{n}"))
+                    .role(Role::Button)
+                    .aria_label(name)
+                    .cursor_pointer()
+                    .group(group.clone())
+                    .hover(move |s| s.border_color(rgb(on)))
+                    .child(
+                        svg()
+                            .path("icons/pencil.svg")
+                            .size(px(14.))
+                            .text_color(rgb(on))
+                            .invisible()
+                            .group_hover(group, |v| v.visible()),
+                    )
+                    .menu_hint(move |w, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(format!("{name}  #{c:06X}"))
+                            .build(w, cx)
+                    })
+                    .on_click(cx.listener(move |v, _, w, cx| v.refine_color(n, name, w, cx))),
+            );
         }
         let sample = col()
             .gap(px(10.))
             .child(
                 row()
                     .gap(px(12.))
-                    .child(text(tr("实时预览"), 13., i.sub))
+                    .child(
+                        action("refine-color", tr("实时预览"), "pencil", i.sub, i.accent)
+                            .px_0()
+                            .on_click(
+                                cx.listener(|v, _, w, cx| v.refine_color(1, tr("强调色"), w, cx)),
+                            ),
+                    )
                     .child(grow().child(name)),
             )
             .child(bar);
@@ -312,14 +358,17 @@ impl Center {
             .child(title(tr("调色板风格"), 15., i.ink))
             .child(tones)
             .child(
-                clickable("reverse-hue", i.card, i.bg)
+                switch_hit("reverse-hue")
+                    .aria_toggled(d.tune.flip.into())
+                    .cursor_pointer()
                     .h(px(36.))
                     .justify_between()
                     .child(title(tr("反转色相"), 14., i.ink))
                     .child(toggle(d.tune.flip, i))
                     .on_click(cx.listener(|v, _, w, cx| {
                         v.studio.draft.tune.flip = !v.studio.draft.tune.flip;
-                        v.preview(w, cx, false)
+                        v.preview(w, cx, false);
+                        v.dissolve(w, cx)
                     })),
             )
             .child(
@@ -329,5 +378,32 @@ impl Center {
                     .child(title(format!("{}%", d.tune.contrast), 13., i.accent)),
             )
             .child(contrast)
+    }
+}
+
+impl Center {
+    fn refine_color(&mut self, n: usize, title: &'static str, w: &mut Window, cx: &mut Cx) {
+        let ink = self.i;
+        let dark = ink.dark;
+        let mut draft = self.studio.draft;
+        draft.tune.overrides[dark as usize][n] = None;
+        let natural = draft.ink(dark);
+        let values = |i: Ink| [i.ink, i.accent, i.sub, i.tint, i.bg, i.card];
+        let owner = cx.weak_entity();
+        crate::ui::swatch::open(
+            title,
+            values(ink)[n],
+            values(natural)[n],
+            w,
+            cx,
+            move |value, w, cx| {
+                let _ = owner.update(cx, |v, cx| {
+                    let d = &mut v.studio.draft;
+                    d.tune.overrides[dark as usize][n] = value;
+                    v.preview(w, cx, false);
+                    v.dissolve(w, cx);
+                });
+            },
+        );
     }
 }
