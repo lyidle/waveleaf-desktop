@@ -2,6 +2,20 @@
 //! Searching or changing folders does not silently change the next song.
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum PlayMode {
+    Sequential,
+    #[default]
+    RepeatAll,
+    RepeatOne,
+    Shuffle,
+}
+impl PlayMode {
+    pub fn shuffled(self) -> bool {
+        self == Self::Shuffle
+    }
+}
+
 #[derive(Default)]
 pub struct Queue {
     tracks: Vec<PathBuf>,
@@ -92,11 +106,21 @@ impl Queue {
     pub fn advance(
         &mut self,
         back: bool,
-        repeat_one: bool,
+        mode: PlayMode,
         playable: impl Fn(&Path) -> bool,
     ) -> Option<&Path> {
-        if repeat_one && self.current().is_some_and(&playable) {
+        if mode == PlayMode::RepeatOne && self.current().is_some_and(&playable) {
             return self.current();
+        }
+        if mode == PlayMode::Sequential {
+            let target = if back {
+                (0..self.cursor)
+                    .rev()
+                    .find(|&n| self.at(n).is_some_and(&playable))
+            } else {
+                (self.cursor + 1..self.len()).find(|&n| self.at(n).is_some_and(&playable))
+            };
+            return self.select(target?);
         }
         for _ in 0..self.order.len() {
             if self.step(back).is_some_and(&playable) {
@@ -157,17 +181,42 @@ mod tests {
         for (back, expected) in [(true, "a"), (true, "c"), (false, "a"), (false, "b")] {
             assert_eq!(q.step(back), Some(Path::new(expected)));
         }
-        assert_eq!(q.advance(false, true, |_| true), Some(Path::new("b")));
-        assert_eq!(q.advance(false, false, |_| true), Some(Path::new("c")));
+        assert_eq!(
+            q.advance(false, PlayMode::RepeatOne, |_| true),
+            Some(Path::new("b"))
+        );
+        assert_eq!(
+            q.advance(false, PlayMode::RepeatAll, |_| true),
+            Some(Path::new("c"))
+        );
     }
     #[test]
     fn broken_tracks_are_skipped_without_an_endless_loop() {
         let mut q = queue(false);
         assert_eq!(
-            q.advance(false, false, |p| p != Path::new("c")),
+            q.advance(false, PlayMode::RepeatAll, |p| p != Path::new("c")),
             Some(Path::new("a"))
         );
-        assert!(q.advance(true, false, |_| false).is_none());
+        assert!(q.advance(true, PlayMode::RepeatAll, |_| false).is_none());
+    }
+    #[test]
+    fn sequential_stops_at_the_last_playable_item_without_wrapping() {
+        let mut q = queue(false);
+        assert_eq!(q.current(), Some(Path::new("b")));
+        assert!(
+            q.advance(false, PlayMode::Sequential, |p| p != Path::new("c"))
+                .is_none()
+        );
+        assert_eq!(q.current(), Some(Path::new("b")));
+        assert_eq!(
+            q.advance(false, PlayMode::Sequential, |_| true),
+            Some(Path::new("c"))
+        );
+        assert!(q.advance(false, PlayMode::Sequential, |_| true).is_none());
+        assert_eq!(
+            q.advance(false, PlayMode::RepeatAll, |_| true),
+            Some(Path::new("a"))
+        );
     }
     #[test]
     fn shuffle_is_reversible_and_keeps_current() {

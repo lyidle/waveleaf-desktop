@@ -73,6 +73,10 @@ impl Inputs {
                         // Otherwise the normalized path would disappear immediately.
                         InputEvent::Blur if s.inputs.proceed.is_focused(w) => return,
                         InputEvent::Blur | InputEvent::PressEnter { .. } => {
+                            if s.inputs.problem(slot, cx).is_some() {
+                                cx.notify();
+                                return;
+                            }
                             let result = s.normalize(slot, w, cx);
                             if matches!(event, InputEvent::PressEnter { .. }) {
                                 match result {
@@ -89,6 +93,15 @@ impl Inputs {
             .detach();
         }
         inputs
+    }
+    pub(super) fn problem(&self, slot: Slot, cx: &App) -> Option<String> {
+        let value = self.get(slot).read(cx).value();
+        if slot == Slot::Music && value.trim().is_empty() {
+            return None;
+        }
+        path_field::parse(&value)
+            .err()
+            .map(|e| crate::i18n::user_error(&e))
     }
     fn get(&self, slot: Slot) -> &Entity<InputState> {
         match slot {
@@ -231,8 +244,11 @@ impl Wizard {
             Slot::Data => "choose-true",
             Slot::Music => "setup-folder",
         };
+        let issue = self.inputs.problem(slot, cx);
         let mut heading = row()
+            .gap(px(5.))
             .h(px(24.))
+            .children((slot != Slot::Music).then(|| label("*", 15., i.red)))
             .child(strong(slot.label(), 15., i.ink))
             .child(grow());
         if slot == Slot::Data
@@ -278,13 +294,23 @@ impl Wizard {
                 cx.notify();
             });
         }));
-        col().gap(px(5.)).child(heading).child(
-            row()
-                .w_full()
-                .gap(px(9.))
-                .child(path_field::field(slot.id(), slot.label(), input, false))
-                .child(choose),
-        )
+        col()
+            .gap(px(5.))
+            .child(heading)
+            .child(
+                row()
+                    .w_full()
+                    .gap(px(9.))
+                    .child(path_field::field(
+                        slot.id(),
+                        slot.label(),
+                        input,
+                        false,
+                        issue.as_ref().map(|_| i.red),
+                    ))
+                    .child(choose),
+            )
+            .children(issue.map(|e| label(e, 12., i.red).control(format!("error-{}", slot.id()))))
     }
 
     pub(super) fn open_directory(
@@ -326,6 +352,7 @@ impl Wizard {
                     title,
                     self.inputs.get(slot),
                     true,
+                    None,
                 ))
                 .child(open),
         )
@@ -401,6 +428,17 @@ mod tests {
         } else {
             "ctrl-a ctrl-v"
         };
+        cx.write_to_clipboard(ClipboardItem::new_string("relative".into()));
+        let pos = cx.debug_bounds("program").unwrap().center();
+        cx.simulate_click(pos, Default::default());
+        cx.simulate_keystrokes(paste);
+        let pos = cx.debug_bounds("proceed").unwrap().center();
+        cx.simulate_click(pos, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("error-program").is_some());
+        view.read_with(cx, |s, _| {
+            assert!(s.step == Step::Options && s.error.is_none())
+        });
         cx.write_to_clipboard(ClipboardItem::new_string(format!(
             "\"{}\"",
             parent.display()

@@ -5,6 +5,8 @@ mod browser;
 mod flip;
 mod library;
 mod lifecycle;
+#[cfg(any(windows, target_os = "macos"))]
+mod media;
 mod motion;
 mod native_keys;
 mod player;
@@ -31,6 +33,8 @@ enum Page {
 }
 
 mod failure;
+mod message;
+use message::Message;
 pub mod font;
 pub(crate) mod path_field;
 pub(crate) mod picker;
@@ -59,11 +63,6 @@ pub const NAME: &str = "听澜";
 pub const MODES: [(&str, &str); 3] = [("跟随系统", "monitor"), ("浅色", "sun"), ("深色", "moon")];
 type Cx<'a> = Context<'a, Center>;
 
-struct Notice {
-    message: String,
-    error: bool,
-}
-
 struct Center {
     db: Store,
     profile: Entity<component::input::InputState>,
@@ -73,8 +72,7 @@ struct Center {
     studio: Studio,
     reveal: Option<reveal::Reveal>,
     recorder: shortcuts::Recorder,
-    notice: Option<Notice>,
-    reports: Option<async_channel::Sender<String>>,
+    notice: Option<Message>,
     library: Library,
     selection: actions::Selection,
     transport: Transport,
@@ -161,6 +159,8 @@ pub fn run(db: Store, c: Config) {
             .detach();
             lifecycle::install(&center, w, cx);
             if activate {
+                #[cfg(any(windows, target_os = "macos"))]
+                media::install(&center, w, cx);
                 shortcuts::install(&center, w, cx);
             }
             let weak = center.downgrade();
@@ -228,7 +228,6 @@ impl Center {
             reveal: None,
             recorder: Default::default(),
             notice: None,
-            reports: failure::channel(cx),
             library: Library::new(w, cx),
             selection: Default::default(),
             transport,
@@ -282,10 +281,7 @@ impl Center {
             &self.db.root,
             crate::storage::diagnostics::Event::Warning,
         );
-        self.notice = Some(Notice {
-            message: tr(key).into(),
-            error: true,
-        });
+        self.notice = Some(Message::Warning(tr(key).into()));
     }
     fn show_page(&mut self, page: Page, w: &mut Window, cx: &mut Cx) {
         if self.studio.editing.is_some() {
@@ -317,10 +313,7 @@ impl Center {
     fn report(&mut self, result: Result<()>, success: &str) {
         self.notice = match result {
             Ok(()) if success.is_empty() => None,
-            Ok(()) => Some(Notice {
-                message: success.to_owned(),
-                error: false,
-            }),
+            Ok(()) => Some(Message::Done(success.to_owned())),
             Err(e) => {
                 return self.failed(
                     crate::storage::diagnostics::Event::Error,
@@ -332,16 +325,7 @@ impl Center {
     #[track_caller]
     fn failed(&mut self, event: crate::storage::diagnostics::Event, message: String) {
         crate::storage::diagnostics::record(&self.db.root, event);
-        self.notice = if let Some(tx) = &self.reports {
-            // Limit repeated device errors to the same eight-entry window.
-            let _ = tx.force_send(message);
-            None
-        } else {
-            Some(Notice {
-                message,
-                error: true,
-            })
-        };
+        self.notice = Some(Message::Error(message));
     }
 }
 use gpui_kit::component::WindowExt;
@@ -571,8 +555,18 @@ mod tests {
             s.c.volume = 42;
             s.save();
         });
-        cx.condition(&view, |s, _| s.notice.as_ref().is_some_and(|n| n.error))
-            .await;
+        use gpui_kit::component::WindowExt;
+        let window = cx.update(|w, _| w.window_handle());
+        cx.condition(&view, |s, cx| {
+            // The next paint drains the error into the root overlay.
+            matches!(s.notice, Some(super::Message::Error(_)))
+                || window
+                    .update(cx, |_, w, cx| !w.notifications(cx).is_empty())
+                    .unwrap()
+        })
+        .await;
+        cx.run_until_parked();
+        cx.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
         view.update(cx, |s, _| {
             assert!(s.db.flush().is_err());
             assert!(obstacle.is_dir());

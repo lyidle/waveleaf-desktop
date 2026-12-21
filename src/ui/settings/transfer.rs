@@ -153,10 +153,7 @@ impl Center {
             },
         );
         let body = match self.storage_tab {
-            1 => col()
-                .gap(px(14.))
-                .child(self.location_panel(cx))
-                .child(self.visibility_panel(cx)),
+            1 => self.location_panel(cx),
             2 => self.diagnostic_panel(cx),
             _ => {
                 let mut sections = panel(i).gap_0();
@@ -286,50 +283,6 @@ impl Center {
                     .overflow_y_scrollbar()
                     .child(body.pr(px(9.))),
             )
-    }
-    fn visibility_panel(&self, cx: &Cx) -> Div {
-        let i = self.i;
-        let count = self.c.catalog.excluded.len();
-        let info = if count > 0 {
-            tf(
-                "已隐藏 {0} 首。恢复后，在曲库中找到的歌曲会重新显示。",
-                &[&count],
-            )
-        } else {
-            tr("从全部歌曲移除的项目可在这里恢复。").to_string()
-        };
-        panel(i).child(
-            row()
-                .gap(px(12.))
-                .w_full()
-                .child(
-                    col()
-                        .gap(px(5.))
-                        .flex_1()
-                        .min_w_0()
-                        .child(title(tr("隐藏的歌曲"), 16., i.ink))
-                        .child(text(info, 13., i.sub)),
-                )
-                .when(count > 0, |d| {
-                    d.child(
-                        button("restore-tracks", tr("全部恢复"), "rotate-ccw", i, false).on_click(
-                            cx.listener(|s, _, _, cx| {
-                                s.restore_tracks();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                }),
-        )
-    }
-    pub(in crate::ui) fn restore_tracks(&mut self) {
-        let mut next = self.c.clone();
-        next.catalog.excluded.clear();
-        if self.commit(next) {
-            self.library.rebuild_collections(&self.c);
-            self.library.filter(&self.c, false);
-            self.report(Ok(()), tr("已恢复隐藏的歌曲"));
-        }
     }
     // Read once per visit, away from paint and off the UI thread. Starting a
     // fresh read cancels delivery of an earlier snapshot after a clear.

@@ -1,4 +1,5 @@
-use super::{Library, ScrollStrategy, Sort, Track, px};
+use super::{Config, Library, ScrollStrategy, Sort, Track, px, sorting};
+use crate::domain::catalog::Rule;
 
 // Non-empty 1K blocks of the build-time pinyin index, with zero for other scripts.
 fn first_letter(ch: char) -> u8 {
@@ -92,41 +93,38 @@ impl Sections {
     }
 }
 
-fn order_rows(
+fn sections(
     tracks: &[Track],
-    rows: &mut [usize],
+    rows: &[usize],
     sort: Sort,
     desc: bool,
     indexed: bool,
 ) -> Option<Sections> {
-    let name = |id: usize| {
-        let tags = &tracks[id].tags;
-        match sort {
-            Sort::Artist => &tags.artist,
-            Sort::Album => &tags.album,
-            _ => &tags.title,
-        }
-    };
-    match sort {
-        Sort::Folder | Sort::Custom => {}
-        Sort::Added => rows.sort_by_key(|&id| tracks[id].tags.added),
-        Sort::Modified => rows.sort_by_key(|&id| tracks[id].modified),
-        Sort::Duration => rows.sort_by_key(|&id| tracks[id].tags.millis),
-        _ => rows.sort_by_cached_key(|&id| (initial(name(id)), name(id))),
-    }
-    if desc {
-        rows.reverse();
-    }
     if !indexed
         || rows.len() < MIN_ROWS
-        || matches!(
+        || !matches!(
             sort,
-            Sort::Duration | Sort::Added | Sort::Modified | Sort::Custom
+            Sort::Folder | Sort::Title | Sort::Album | Sort::Artist
         )
     {
         return None;
     }
-    Sections::build(rows.iter().map(|&id| initial(name(id))), desc)
+    let mut index = Sections::build(
+        rows.iter().map(|&id| {
+            let tags = &tracks[id].tags;
+            initial(match sort {
+                Sort::Artist => &tags.artist,
+                Sort::Album => &tags.album,
+                _ => &tags.title,
+            })
+        }),
+        desc,
+    )?;
+    // Non-alphabetic artist and album names share the trailing unknown bucket.
+    if desc && matches!(sort, Sort::Album | Sort::Artist) && index.marks[0].label == "#" {
+        index.marks.rotate_left(1);
+    }
+    Some(index)
 }
 
 impl Library {
@@ -149,11 +147,22 @@ impl Library {
         sections.at_row(row)
     }
 
-    pub(super) fn order(&mut self) {
+    pub(super) fn order(&mut self, c: &Config) {
         self.dragging = None;
-        self.sections = order_rows(
+        let key = self.key(c);
+        sorting::sort_tracks(
             &self.tracks,
             &mut self.visible,
+            Rule {
+                sort: self.sort,
+                descending: self.desc,
+            },
+            c,
+            &key,
+        );
+        self.sections = sections(
+            &self.tracks,
+            &self.visible,
             self.sort,
             self.desc,
             !self.busy,
@@ -165,7 +174,14 @@ impl Library {
         // actually asks for an alphabetical list.
         if self.sort == Sort::Folder && self.sections.is_some() {
             self.sort = Sort::Title;
-            self.order();
+            sorting::titles(&self.tracks, &mut self.visible, self.desc);
+            self.sections = sections(
+                &self.tracks,
+                &self.visible,
+                self.sort,
+                self.desc,
+                !self.busy,
+            );
         }
         let Some((slot, row)) = self.sections.as_ref().and_then(|s| s.nearest(slot)) else {
             return false;
@@ -181,7 +197,28 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
-    use super::{LABELS, MIN_ROWS, Sections, Sort, Track, initial, order_rows};
+    use super::{
+        Config, LABELS, MIN_ROWS, Rule, Sections, Sort, Track, initial, sections, sorting,
+    };
+    fn order_rows(
+        tracks: &[Track],
+        rows: &mut [usize],
+        sort: Sort,
+        desc: bool,
+        indexed: bool,
+    ) -> Option<Sections> {
+        sorting::sort_tracks(
+            tracks,
+            rows,
+            Rule {
+                sort,
+                descending: desc,
+            },
+            &Config::default(),
+            "All",
+        );
+        sections(tracks, rows, sort, desc, indexed)
+    }
     use crate::storage::library::Tags;
 
     fn track(id: usize) -> Track {
@@ -273,8 +310,8 @@ mod tests {
         assert_eq!((index.marks[0].label, index.marks[0].row), ("C", Some(0)));
         assert_eq!((index.marks[1].label, index.marks[1].row), ("Z", Some(15)));
         let index = order_rows(&tracks, &mut rows, Sort::Album, true, true).unwrap();
-        assert_eq!((index.marks[0].label, index.marks[0].row), ("#", Some(0)));
-        assert_eq!((index.marks[1].label, index.marks[1].row), ("L", Some(20)));
+        assert_eq!((index.marks[0].label, index.marks[0].row), ("L", Some(0)));
+        assert_eq!((index.marks[1].label, index.marks[1].row), ("#", Some(10)));
         assert!(order_rows(&tracks, &mut rows, Sort::Duration, true, true).is_none());
         assert!(rows.into_iter().eq((31..61).rev()));
     }

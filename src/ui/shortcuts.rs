@@ -246,6 +246,14 @@ impl Center {
             return;
         }
         let k = &e.keystroke;
+        if self.editing_time(w, cx) {
+            if k.key == "escape" {
+                self.cancel_time(w, cx);
+                w.prevent_default();
+                cx.stop_propagation();
+            }
+            return;
+        }
         if let Some(cmd) = self.recorder.active.filter(|_| self.is_keys()) {
             w.prevent_default();
             cx.stop_propagation();

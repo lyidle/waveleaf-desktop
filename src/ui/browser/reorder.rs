@@ -10,29 +10,76 @@ struct Held {
     moving: Rc<Cell<bool>>,
 }
 
+/// All drag math uses the fixed cell geometry, even while the cover and
+/// text of a sibling are still travelling between two rows of the grid.
+#[derive(Clone, Copy)]
+pub(super) struct Cards {
+    pub columns: usize,
+    pub height: f32,
+    edge: f32,
+    album: bool,
+}
+impl Cards {
+    pub(super) fn songs(album: bool) -> Self {
+        Self {
+            columns: 1,
+            height: 63.,
+            edge: 0.,
+            album,
+        }
+    }
+    pub(super) fn grid(width: f32, artists: bool) -> Self {
+        let columns = ((width / if artists { 158. } else { 172. }).floor() as usize).max(1);
+        let edge = (width / columns as f32 - if artists { 38. } else { 26. })
+            .clamp(64., if artists { 154. } else { 182. })
+            .floor();
+        Self {
+            columns,
+            edge,
+            height: edge + 84.,
+            album: false,
+        }
+    }
+}
+
 struct Ghost {
+    owner: WeakEntity<Center>,
+    drag: Held,
+    layout: Cards,
+    size: Size<Pixels>,
     ink: Ink,
-    text: SharedString,
-    offset: Point<Pixels>,
 }
 impl Render for Ghost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let i = self.ink;
-        row()
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let card = self
+            .owner
+            .update(cx, |s, cx| {
+                if !s.valid_drag(&self.drag) {
+                    return None;
+                }
+                let index = *s.rows().get(self.drag.from)?;
+                Some(s.row_card(self.drag.from, index, self.layout, cx))
+            })
+            .ok()
+            .flatten();
+        // GPUI applies the grab offset. Retain the item's complete visual
+        // content and measured width instead of following it with a label.
+        div()
+            .control("reorder-preview")
             .relative()
-            .left(self.offset.x + px(9.))
-            .top(self.offset.y + px(10.))
+            .w(self.size.width)
+            .h(self.size.height)
+            .rounded(px(12.))
             .shadow_lg()
-            .rounded(px(10.))
-            .border_1()
-            .border_color(rgb(i.border))
-            .bg(rgb(i.card))
-            .px(px(15.))
-            .py(px(10.))
+            .bg(rgb(self.ink.card))
+            .children(card)
             .child(
-                title(self.text.clone(), 14., i.accent)
-                    .max_w(px(275.))
-                    .truncate(),
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(rgb(self.ink.accent)),
             )
     }
 }
@@ -53,48 +100,35 @@ impl Center {
             &self.library.visible
         }
     }
+    fn row_card(&mut self, slot: usize, index: usize, layout: Cards, cx: &mut Cx) -> Div {
+        if self.library.scope.group_list() {
+            self.folder_card(index, layout.edge, cx)
+        } else {
+            self.song(slot, index, layout.album, cx)
+        }
+    }
     pub(super) fn sortable_row(
         &mut self,
         slot: usize,
-        album: bool,
+        layout: Cards,
         w: &mut Window,
         cx: &mut Cx,
     ) -> Option<Div> {
-        let lib = &mut self.library;
         if !cx.has_active_drag() {
-            lib.flip.clear();
+            self.library.flip.clear();
         }
-        let grouped = lib.scope.group_list();
-        let h = px(if grouped { 70. } else { 63. });
-        let row = lib.flip.projected(slot);
-        let rows = if grouped {
-            &lib.group_rows
-        } else {
-            &lib.visible
-        };
+        let row = self.library.flip.projected(slot);
+        let rows = self.rows();
         let &index = rows.get(row)?;
+        let lib = &self.library;
         let custom =
             lib.sort == Sort::Custom && !lib.busy && !self.selection.active && rows.len() > 1;
-        let shift = if custom {
-            lib.flip.offset(index, slot, 1, point(px(0.), h), w, cx).y
-        } else {
-            px(0.)
-        };
-        let card = if grouped {
-            self.folder_card(index, cx)
-        } else {
-            self.song(slot, index, album, cx)
-        };
         if !custom {
-            return Some(card);
+            return Some(self.row_card(slot, index, layout, cx));
         }
-        let lib = &self.library;
         let i = self.i;
-        let caption = if grouped {
-            lib.groups()[index].name.clone()
-        } else {
-            lib.tracks[index].tags.title.clone()
-        };
+        let h = px(layout.height);
+        let width = lib.scroll.0.borrow().base_handle.bounds().size.width / layout.columns as f32;
         let placeholder = lib.flip.slots().is_some_and(|(_, to)| slot == to);
         let drag = Held {
             from: slot,
@@ -102,17 +136,35 @@ impl Center {
             revision: self.selection.revision,
             moving: Default::default(),
         };
+        let shift = self
+            .library
+            .flip
+            .offset(index, slot, layout.columns, point(width, h), w, cx);
+        let card = if placeholder {
+            div().relative().size_full().child(
+                div()
+                    .control("reorder-placeholder")
+                    .absolute()
+                    .inset(px(3.))
+                    .rounded(px(11.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(i.accent))
+                    .bg(rgba((i.accent << 8) | 0x16)),
+            )
+        } else {
+            self.row_card(slot, index, layout, cx)
+                .relative()
+                .top(shift.y)
+                .left(shift.x)
+        };
         let owner = cx.weak_entity();
         let body = div()
             .w_full()
             .h(h)
-            .id(("reorder", slot))
-            .child(
-                card.relative()
-                    .top(shift)
-                    .when(placeholder, |c| c.opacity(0.22)),
-            )
-            .on_drag(drag, move |held, offset, _, cx| {
+            .control(format!("reorder-slot-{slot}"))
+            .child(card)
+            .on_drag(drag, move |held, _, _, cx| {
                 let _ = owner.update(cx, |s, cx| {
                     if s.valid_drag(held) {
                         s.library.flip.begin(held.from);
@@ -120,54 +172,65 @@ impl Center {
                     }
                 });
                 cx.new(|_| Ghost {
+                    owner: owner.clone(),
+                    drag: held.clone(),
+                    layout,
+                    size: size(width, h),
                     ink: i,
-                    text: caption.clone().into(),
-                    offset,
                 })
             });
         Some(div().w_full().h(h).child(body))
     }
-    pub(super) fn drop_area(&self, body: Div, cx: &Cx) -> Div {
+    pub(super) fn drop_area(&self, body: Div, layout: Cards, cx: &Cx) -> Div {
         if self.library.sort != Sort::Custom {
             return body;
         }
-        body.on_drag_move::<Held>(cx.listener(|s, ev: &DragMoveEvent<Held>, w, cx| {
+        body.on_drag_move::<Held>(cx.listener(move |s, ev: &DragMoveEvent<Held>, w, cx| {
             let drag = &ev.drag(cx).clone();
             if s.valid_drag(drag) && !drag.moving.get() {
-                s.hover_slot(drag, Instant::now(), w, cx);
+                s.hover_slot(drag, layout, Instant::now(), w, cx);
             }
         }))
-        .on_drop(cx.listener(|s, drag: &Held, w, cx| {
+        .on_drop(cx.listener(move |s, drag: &Held, w, cx| {
             if !s.valid_drag(drag) {
                 return;
             }
-            if let Some(dest) = s.destination(w.mouse_position()) {
+            if let Some(dest) = s.destination(w.mouse_position(), layout) {
                 s.reorder_view(drag.from, dest, cx);
             }
             s.library.flip.clear();
             cx.notify();
         }))
     }
-    fn destination(&self, pos: Point<Pixels>) -> Option<usize> {
+    fn destination(&self, pos: Point<Pixels>, layout: Cards) -> Option<usize> {
         let n = self.rows().len();
         let list = self.library.scroll.0.borrow();
         let area = list.base_handle.bounds();
         if n == 0 || !area.contains(&pos) {
             return None;
         }
-        let step = list.last_item_size?.contents.height / n as f32;
+        let step = list.last_item_size?.contents.height / n.div_ceil(layout.columns) as f32;
         if step <= px(0.) {
             return None;
         }
-        Some((((pos.y - area.top() - list.base_handle.offset().y) / step) as usize).min(n - 1))
+        let row = ((pos.y - area.top() - list.base_handle.offset().y) / step) as usize;
+        let column = (((pos.x - area.left()) / area.size.width) * layout.columns as f32) as usize;
+        Some((row * layout.columns + column.min(layout.columns - 1)).min(n - 1))
     }
-    fn hover_slot(&mut self, drag: &Held, prev: Instant, w: &mut Window, cx: &mut Cx) {
+    fn hover_slot(
+        &mut self,
+        drag: &Held,
+        layout: Cards,
+        prev: Instant,
+        w: &mut Window,
+        cx: &mut Cx,
+    ) {
         drag.moving.set(false);
         if !cx.has_active_drag() || !self.valid_drag(drag) {
             return;
         }
         let pos = w.mouse_position();
-        let Some(dest) = self.destination(pos) else {
+        let Some(dest) = self.destination(pos, layout) else {
             return;
         };
         if self.library.flip.slots() != Some((drag.from, dest)) {
@@ -190,7 +253,7 @@ impl Center {
         held.moving.set(true);
         let now = Instant::now();
         w.on_next_frame(move |w, cx| {
-            let _ = weak.update(cx, |s, cx| s.hover_slot(&held, now, w, cx));
+            let _ = weak.update(cx, |s, cx| s.hover_slot(&held, layout, now, w, cx));
         });
         w.refresh();
     }

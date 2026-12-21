@@ -17,6 +17,7 @@ pub(super) struct Studio {
     group: Option<usize>,
     scroll: ScrollHandle,
     invalid: bool,
+    name_error: Option<String>,
     drag: Rc<Cell<Option<usize>>>,
     areas: [Area; 3],
 }
@@ -60,11 +61,19 @@ impl Studio {
             })
             .detach();
         }
+        let name = cx.new(|cx| InputState::new(w, cx).placeholder(tr("为配色命名")));
+        cx.subscribe(&name, |v, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) && v.studio.name_error.take().is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             draft,
             fields,
             editing: None,
-            name: cx.new(|cx| InputState::new(w, cx).placeholder(tr("为配色命名"))),
+            name,
+            name_error: None,
             group: None,
             scroll: ScrollHandle::new(),
             invalid: false,
@@ -137,6 +146,7 @@ impl Center {
         if old.is_none() {
             scheme.name = self.c.colors.unique(tr("我的配色"));
         }
+        self.studio.name_error = None;
         self.studio
             .name
             .update(cx, |f, cx| f.set_value(scheme.name.clone(), w, cx));
@@ -167,14 +177,21 @@ impl Center {
         let d = self.studio.draft;
         let mut cfg = self.c.clone();
         cfg.mode = d.mode;
-        cfg.colors.save(
-            old,
-            Scheme {
-                name,
-                color: d.seed.rgb(),
-                tune: d.tune,
-            },
-        )?;
+        self.studio.name_error = None;
+        cfg.colors
+            .save(
+                old,
+                Scheme {
+                    name,
+                    color: d.seed.rgb(),
+                    tune: d.tune,
+                },
+            )
+            .inspect_err(|e| {
+                if !built_in {
+                    self.studio.name_error = Some(i18n::user_error(e));
+                }
+            })?;
         let added = old.is_empty();
         self.update_library(cfg, w, cx)?;
         if added {
@@ -279,7 +296,9 @@ impl Center {
                 button("save-look", tr("保存并使用"), "check", i, true).on_click(cx.listener(
                     |v, _, w, cx| {
                         let result = v.save_scheme(w, cx);
-                        v.report(result, tr("配色已保存"));
+                        if !v.studio.invalid && v.studio.name_error.is_none() {
+                            v.report(result, tr("配色已保存"));
+                        }
                         cx.notify();
                     },
                 )),

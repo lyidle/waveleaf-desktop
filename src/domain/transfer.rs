@@ -73,8 +73,7 @@ pub enum Payload {
         output: String,
         volume: u8,
         pinned: bool,
-        shuffle: bool,
-        repeat_one: bool,
+        play_mode: crate::domain::queue::PlayMode,
     },
     Keys(Bindings),
     Desktop(Box<Desktop>),
@@ -97,8 +96,7 @@ impl Payload {
                 output: c.output.clone(),
                 volume: c.volume,
                 pinned: c.pinned,
-                shuffle: c.shuffle,
-                repeat_one: c.repeat_one,
+                play_mode: c.play_mode,
             },
             Part::Keys => Self::Keys(c.keys.clone()),
             Part::Desktop => Self::Desktop(Box::new(c.desktop.clone())),
@@ -173,8 +171,7 @@ impl Payload {
                 ref output,
                 volume,
                 pinned,
-                shuffle,
-                repeat_one,
+                play_mode,
             } => {
                 next.language = language;
                 next.login = login;
@@ -182,8 +179,7 @@ impl Payload {
                 next.output = output.clone();
                 next.volume = volume;
                 next.pinned = pinned;
-                next.shuffle = shuffle;
-                next.repeat_one = repeat_one;
+                next.play_mode = play_mode;
             }
             Self::Keys(keys) => next.keys = keys.clone(),
             Self::Desktop(settings) => next.desktop = (**settings).clone(),

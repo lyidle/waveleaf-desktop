@@ -85,6 +85,15 @@ impl Center {
             (tr("专辑名"), value(&tags.album)),
             (tr("专辑艺人"), value(&tags.album_artist)),
             (
+                tr("碟号 · 音轨"),
+                format!(
+                    "{} · {}",
+                    quantity(tags.disc, ""),
+                    quantity(tags.number, "")
+                ),
+            ),
+            (tr("年份"), quantity(tags.year, "")),
+            (
                 tr("时长"),
                 if tags.millis == 0 {
                     "—".into()

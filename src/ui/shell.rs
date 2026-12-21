@@ -6,36 +6,38 @@ use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
 impl Center {
     fn language_menu(&self, cx: &Cx) -> impl IntoElement + use<> {
         let i = self.i;
-        icon_button(
-            "language",
-            "languages",
-            16.,
-            tr("界面语言"),
-            i.sub,
-            i.accent,
-        )
-        .size(px(28.))
-        .occlude()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|s, e: &ClickEvent, w, cx| {
-            let items = Language::ALL
-                .into_iter()
-                .enumerate()
-                .map(|(k, lang)| {
-                    let weak = cx.weak_entity();
-                    popup::Item::new(
-                        format!("language-{k}"),
-                        "languages",
-                        lang.label(),
-                        move |w, cx| {
-                            let _ = weak.update(cx, |s, cx| s.select_language(lang, w, cx));
-                        },
-                    )
-                    .checked(lang == s.c.language)
-                })
-                .collect();
-            popup::open(e.position(), items, s.i.menu(), w, cx);
-        }))
+        popup::trigger(true, |anchor| {
+            icon_button(
+                "language",
+                "languages",
+                16.,
+                tr("界面语言"),
+                i.sub,
+                i.accent,
+            )
+            .size(px(28.))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |s, _, w, cx| {
+                let items = Language::ALL
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, lang)| {
+                        let weak = cx.weak_entity();
+                        popup::Item::new(
+                            format!("language-{k}"),
+                            "languages",
+                            lang.label(),
+                            move |w, cx| {
+                                let _ = weak.update(cx, |s, cx| s.select_language(lang, w, cx));
+                            },
+                        )
+                        .checked(lang == s.c.language)
+                    })
+                    .collect();
+                popup::open(anchor(), items, s.i.menu(), w, cx);
+            }))
+        })
     }
     pub(super) fn select_language(&mut self, lang: Language, w: &mut Window, cx: &mut Cx) {
         if self.c.language == lang {
@@ -54,7 +56,7 @@ impl Center {
         component::set_locale(i18n::tag());
         w.set_window_title(tr(NAME));
         self.library.input.update(cx, |v, cx| {
-            v.set_placeholder(tr("搜索歌曲、艺术家、专辑"), w, cx)
+            v.set_placeholder(self.library.search_hint(), w, cx)
         });
         self.studio.translate(w, cx);
     }
@@ -215,7 +217,7 @@ impl Center {
             .items_stretch()
             .child(self.nav(cx, compact, rail));
         if self.library.scope == Scope::Stats {
-            body.child(self.stats(cx))
+            body.child(self.stats(width - rail - 48., w, cx))
         } else if self.library.tracks.is_empty() {
             body.child(self.empty_library(cx))
         } else {
@@ -240,35 +242,20 @@ impl Center {
             .pb(px(15.))
             .gap(px(5.))
             .child(text(tr("音乐库"), 13., i.sub).px(px(12.)).mb(px(7.)));
-        for (index, (scope, caption, icon, count)) in [
-            (Scope::All, tr("全部歌曲"), "music-2", self.library.total),
-            (
-                Scope::Favorites,
-                tr("我的收藏"),
-                "heart",
-                self.library.favorite_count,
-            ),
-            (Scope::Recent, tr("最近播放"), "clock", 0),
-            (
-                Scope::Artists,
-                tr("艺术家"),
-                "user-round",
-                self.library.artists.len(),
-            ),
-            (
-                Scope::Albums,
-                tr("专辑"),
-                "disc-3",
-                self.library.albums.len(),
-            ),
-            (Scope::Stats, tr("统计"), "chart-column", 0),
+        for (index, (scope, caption, icon)) in [
+            (Scope::All, tr("全部歌曲"), "music-2"),
+            (Scope::Favorites, tr("我的收藏"), "heart"),
+            (Scope::Recent, tr("最近播放"), "clock"),
+            (Scope::Artists, tr("艺术家"), "user-round"),
+            (Scope::Albums, tr("专辑"), "disc-3"),
+            (Scope::Stats, tr("统计"), "chart-column"),
         ]
         .into_iter()
         .enumerate()
         {
             let selected = self.library.scope.parent() == scope && self.page == Page::Library;
             let fg = if selected { i.accent } else { i.ink };
-            let mut item = clickable(
+            let item = clickable(
                 format!("nav-{index}"),
                 if selected { i.tint } else { bg },
                 if selected {
@@ -284,13 +271,6 @@ impl Center {
             .rounded(px(9.))
             .child(glyph(icon, 17., if selected { i.accent } else { i.sub }))
             .child(title(caption, 15., fg).flex_1().min_w_0().truncate());
-            if count > 0 && !compact {
-                item = item.child(text(
-                    count.to_string(),
-                    12.,
-                    if selected { i.accent } else { i.sub },
-                ));
-            }
             panel = panel
                 .child(item.on_click(cx.listener(move |s, _, w, cx| s.select_scope(scope, w, cx))));
         }
@@ -490,38 +470,6 @@ impl Center {
                     .child(actions),
             )
     }
-    fn notice_bar(&self, cx: &Cx) -> Div {
-        let Some(note) = &self.notice else {
-            return div();
-        };
-        let i = self.i;
-        let color = if note.error { i.red } else { i.accent };
-        row()
-            .px(px(14.))
-            .min_h(px(40.))
-            .flex_shrink_0()
-            .gap(px(9.))
-            .bg(rgb(blend(i.card, color, 8)))
-            .child(glyph(
-                if note.error { "circle-alert" } else { "check" },
-                16.,
-                color,
-            ))
-            .child(
-                text(note.message.clone(), 14., color)
-                    .flex_1()
-                    .min_w_0()
-                    .line_height(px(20.)),
-            )
-            .child(
-                icon_button("dismiss", "x", 15., tr("关闭提示"), color, i.ink).on_click(
-                    cx.listener(|s, _, _, cx| {
-                        s.notice = None;
-                        cx.notify();
-                    }),
-                ),
-            )
-    }
     fn keyboard(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) {
         if w.has_active_dialog(cx) || popup::active(w, cx) {
             return;
@@ -544,8 +492,7 @@ impl Center {
                 self.library.input.update(cx, |f, cx| f.clean(w, cx));
                 self.focus.focus(w, cx);
             } else {
-                self.notice = None;
-                cx.notify();
+                w.clear_notifications(cx);
             }
         } else {
             return;
@@ -558,6 +505,9 @@ impl Center {
 impl Render for Center {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         let i = self.i;
+        if self.studio.editing.is_none() {
+            tray::badge::sync(i.accent, w, cx);
+        }
         self.art.release(w);
         let size = w.viewport_size();
         let width = f32::from(size.width);
@@ -573,6 +523,14 @@ impl Render for Center {
         }
         let detail = self.detail.progress(w);
         self.regions.expansion = detail;
+        let page = if self.studio.editing.is_some() {
+            10
+        } else {
+            self.page as u8
+        };
+        if self.page == Page::Library {
+            self.page_motion.reset(page);
+        }
         match self.page {
             Page::Library if detail >= 1. && self.transport.current.is_some() => {}
             Page::Library => {
@@ -599,23 +557,22 @@ impl Render for Center {
                     _ => self.about(cx),
                 };
                 body = body.child(
-                    col()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .px(px(27.))
-                        .pt(px(13.))
-                        .pb(px(20.))
-                        .child(content),
+                    self.page_motion.apply(
+                        page,
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .px(px(27.))
+                            .pt(px(13.))
+                            .pb(px(20.))
+                            .child(content),
+                        w,
+                        cx,
+                    ),
                 );
             }
         }
-        let page = if self.studio.editing.is_some() {
-            10
-        } else {
-            self.page as u8
-        };
-        let body = self.page_motion.apply(page, body, w, cx);
         let mut root = col()
             .id("waveleaf")
             .size_full()
@@ -638,8 +595,8 @@ impl Render for Center {
                     .w_full()
                     .h(component::TITLE_BAR_HEIGHT * (1. - detail)),
             );
-        if self.notice.is_some() {
-            root = root.child(self.notice_bar(cx));
+        if let Some(note) = self.notice.take() {
+            note.display(w, cx);
         }
         if self.selection.working() {
             root = root.child(self.file_progress(cx));
@@ -651,13 +608,13 @@ impl Render for Center {
         };
         root.relative()
             .child(
-                self.regions.title.clone().cached(
-                    StyleRefinement::default()
-                        .absolute()
-                        .top_0()
-                        .w_full()
-                        .h(component::TITLE_BAR_HEIGHT),
-                ),
+                // Keep native caption hit regions in this frame's hit test tree.
+                div()
+                    .absolute()
+                    .top_0()
+                    .w_full()
+                    .h(component::TITLE_BAR_HEIGHT)
+                    .child(self.title_bar(cx)),
             )
             .children(self.reveal_layer(w, cx))
             .child(popup::layer(w, cx))

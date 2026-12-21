@@ -1,7 +1,9 @@
 //! Recompute the snapshot only when entering, refreshing or changing the
 //! library. Rendering a tooltip or changing the metric touches only top rows.
 use super::*;
-use crate::domain::listening::Totals;
+use crate::domain::listening::{Period, Totals};
+mod charts;
+use charts::{Breakdown, Distribution};
 
 #[derive(Clone, Copy)]
 enum Subject {
@@ -18,7 +20,11 @@ pub(in crate::ui) struct Report {
     millis: u64,
     lossless: usize,
     total: Totals,
-    today: [u64; 24],
+    hours: [u64; 24],
+    period: Period,
+    breakdown: Breakdown,
+    expanded: motion::Motion,
+    detail: Distribution,
     hour: Option<usize>,
     ranking: [[Vec<(Subject, Totals)>; 2]; 3],
     by_time: [bool; 3],
@@ -42,12 +48,19 @@ fn leaders(input: &mut Vec<(Subject, Totals)>) -> [Vec<(Subject, Totals)>; 2] {
 }
 impl Report {
     pub(in crate::ui) fn build(lib: &Library, c: &Config) -> Self {
+        Self::in_period(lib, c, lib.report.period)
+    }
+    fn in_period(lib: &Library, c: &Config, period: Period) -> Self {
+        let listened = c.listening.snapshot(period);
         let mut report = Self {
+            period,
+            by_time: lib.report.by_time,
+            detail: lib.report.detail,
+            total: listened.total,
             artists: lib.artists.iter().filter(|g| !g.name.is_empty()).count(),
             albums: lib.albums.iter().filter(|g| !g.name.is_empty()).count(),
-            today: c.listening.today(),
-            hour: c
-                .listening
+            hours: listened.hours,
+            hour: listened
                 .hours
                 .iter()
                 .enumerate()
@@ -57,20 +70,16 @@ impl Report {
             stamp: chrono::Local::now().format("%H:%M:%S").to_string(),
             ..Default::default()
         };
-        for &v in c.listening.tracks.values() {
-            report.total.add(v);
-        }
+        report.expanded.set(lib.report.expanded.target());
         let mut songs = vec![];
         let mut values = vec![Totals::default(); lib.tracks.len()];
         for (idx, t) in lib.tracks.iter().enumerate() {
-            if c.catalog.excluded.contains(&t.path) {
-                continue;
-            }
             report.songs += 1;
             report.size = report.size.saturating_add(t.size);
             report.millis = report.millis.saturating_add(t.tags.millis);
             report.lossless += usize::from(t.lossless());
-            if let Some(&v) = c.listening.tracks.get(&t.path) {
+            report.breakdown.add(t);
+            if let Some(&v) = listened.tracks.get(t.path.as_path()) {
                 songs.push((Subject::Song(idx), v));
                 values[idx] = v;
             }
@@ -97,84 +106,21 @@ impl Report {
         ];
         report
     }
-    fn chart(&self, i: Ink) -> Div {
-        let max = self.today.iter().copied().max().unwrap_or(0).max(1);
-        let sum = self.today.iter().fold(0u64, |a, &b| a.saturating_add(b));
-        let now = chrono::Timelike::hour(&chrono::Local::now()) as usize;
-        let mut bars = row().w_full().gap(px(4.)).items_end();
-        for (hour, &ms) in self.today.iter().enumerate() {
-            let active = ms > 0;
-            let label = format!("{hour:02}:00 – {:02}:00   {}", hour + 1, clock(ms));
-            let column = col()
-                .id(("hour", hour))
-                .gap(px(6.))
-                .flex_1()
-                .min_w_0()
-                .items_center()
-                .justify_end()
-                .h(px(132.))
-                .child(
-                    div()
-                        .w(relative(0.68))
-                        .max_w(px(28.))
-                        .h(px(if active {
-                            (ms as f32 / max as f32 * 96.).max(5.)
-                        } else {
-                            3.
-                        }))
-                        .rounded(px(5.))
-                        .bg(rgb(if active {
-                            if now == hour {
-                                i.accent
-                            } else {
-                                blend(i.accent, i.card, 28)
-                            }
-                        } else {
-                            i.border
-                        })),
-                )
-                .child(
-                    text(
-                        if hour % 3 == 0 || hour == 23 {
-                            format!("{hour:02}")
-                        } else {
-                            String::new()
-                        },
-                        11.,
-                        i.sub,
-                    )
-                    .h(px(17.)),
-                )
-                .menu_hint(move |w, cx| Tooltip::new(label.clone()).build(w, cx));
-            bars = bars.child(column);
-        }
-        surface(i)
-            .p(px(16.))
-            .flex_shrink_0()
-            .child(
-                row()
-                    .child(title(tr("今日听歌分布"), 16., i.ink))
-                    .child(grow())
-                    .child(title(clock(sum), 16., i.accent)),
-            )
-            .child(bars)
-    }
 }
-
 impl Center {
     pub(in crate::ui) fn refresh_report(&mut self) {
-        let by_time = self.library.report.by_time;
         self.library.report = Report::build(&self.library, &self.c);
-        self.library.report.by_time = by_time;
     }
-    pub(in crate::ui) fn stats(&self, cx: &Cx) -> Div {
+    pub(in crate::ui) fn stats(&mut self, width: f32, w: &mut Window, cx: &Cx) -> Div {
         let i = self.i;
+        let amount = self.library.report.expanded.frame(w, cx);
         let report = &self.library.report;
+        let period = report.period;
         let overview = [
             ("music-2", tr("总歌曲"), report.songs.to_string()),
             ("disc-3", tr("专辑"), report.albums.to_string()),
             ("user-round", tr("艺术家"), report.artists.to_string()),
-            ("clock", tr("总时长"), clock(report.millis)),
+            ("clock", tr("总时长"), time_span(report.millis)),
             (
                 "hard-drive",
                 tr("库大小"),
@@ -188,7 +134,11 @@ impl Center {
                     report.lossless as f64 * 100. / report.songs.max(1) as f64
                 ),
             ),
-            ("headphones", tr("总听歌时长"), clock(report.total.millis)),
+            (
+                "headphones",
+                tr("总听歌时长"),
+                time_span(report.total.millis),
+            ),
             ("play", tr("播放次数"), report.total.plays.to_string()),
             (
                 "chart-column",
@@ -199,32 +149,54 @@ impl Center {
                     .unwrap_or_else(|| "—".into()),
             ),
         ];
-        let mut content = form_scroll("statistics-scroll").gap(px(12.));
-        for (n, line) in overview.chunks(3).enumerate() {
-            let mut cards = row().gap(px(12.)).flex_shrink_0().w_full();
-            for (icon, caption, count) in line {
-                cards = cards.child(
-                    surface(i)
-                        .flex_1()
-                        .min_w_0()
-                        .p(px(15.))
-                        .gap(px(7.))
-                        .when(n == 2, |s| s.bg(rgb(blend(i.card, i.accent, 5))))
-                        .child(
-                            row()
-                                .gap(px(7.))
-                                .child(glyph(icon, 15., i.accent))
-                                .child(text(*caption, 13., i.sub).min_w_0().truncate()),
-                        )
-                        .child(
-                            title(count.clone(), 20., if n == 2 { i.accent } else { i.ink })
-                                .truncate(),
-                        ),
-                );
-            }
-            content = content.child(cards);
+        let mut content = form_scroll("statistics-scroll").gap(px(14.));
+        let columns = if width >= 916. { 6 } else { 3 };
+        for (n, chunk) in overview[..6].chunks(columns).enumerate() {
+            content = content.child(self.metrics(chunk, n * columns, width / columns as f32, cx));
         }
-        content = content.child(report.chart(i));
+        if amount > 0. {
+            content = content.child(report.donut(i, amount, width, cx));
+        }
+        let mut ranges = row()
+            .gap(px(4.))
+            .flex_shrink_0()
+            .mt(px(6.))
+            .w_full()
+            .child(title(tr("听歌记录"), 17., i.ink))
+            .child(grow());
+        for (key, p, label) in [
+            ("week", Period::Week, tr("近7天")),
+            ("month", Period::Month, tr("近30天")),
+            ("year", Period::Year, tr("今年")),
+            ("all", Period::All, tr("全部")),
+        ] {
+            let on = period == p;
+            ranges = ranges.child(
+                clickable(
+                    format!("range-{key}"),
+                    if on { i.tint } else { i.bg },
+                    i.tint,
+                )
+                .px(px(11.))
+                .py(px(6.))
+                .role(Role::Button)
+                .aria_label(label)
+                .child(
+                    text(label, 14., if on { i.accent } else { i.sub })
+                        .when(on, |d| d.font_weight(FontWeight::SEMIBOLD)),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if s.library.report.period != p {
+                        s.library.report = Report::in_period(&s.library, &s.c, p);
+                        cx.notify();
+                    }
+                })),
+            );
+        }
+        content = content
+            .child(ranges)
+            .child(self.metrics(&overview[6..], 6, width / 3., cx))
+            .child(report.hour_chart(i, cx));
         for (n, label) in [tr("最常播放"), tr("常听艺术家"), tr("常听专辑")]
             .into_iter()
             .enumerate()
@@ -301,14 +273,15 @@ impl Center {
                         .child(
                             text(
                                 if by_time {
-                                    clock(value)
+                                    time_span(value)
                                 } else {
                                     value.to_string()
                                 },
                                 14.,
                                 i.sub,
                             )
-                            .w(px(97.))
+                            .min_w(px(64.))
+                            .flex_shrink_0()
                             .text_right()
                             .truncate(),
                         )

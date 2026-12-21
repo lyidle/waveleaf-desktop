@@ -9,7 +9,6 @@ use crate::{
         operations::{self, Operation, Source},
     },
 };
-use component::input::InputState;
 use popup::Item;
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
 mod files;
@@ -39,6 +38,7 @@ impl Selection {
 #[derive(Clone, Copy)]
 enum MediaAction {
     Play,
+    Shuffle,
     Next,
     Append,
     Save,
@@ -56,6 +56,7 @@ impl MediaAction {
     fn fields(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Play => ("play", "play", tr("播放")),
+            Self::Shuffle => ("shuffle", "shuffle", tr("随机播放")),
             Self::Next => ("next", "list-start", tr("下一首播放")),
             Self::Append => ("append", "list-end", tr("添加到队尾")),
             Self::Save => ("save", "list-plus", tr("收藏到歌单")),
@@ -95,8 +96,14 @@ impl Center {
             return;
         };
         self.transport.queue = Queue::new(items, &path, shuffle);
-        self.c.shuffle = shuffle;
-        self.c.repeat_one = false;
+        use crate::domain::queue::PlayMode;
+        self.c.play_mode = if shuffle {
+            PlayMode::Shuffle
+        } else if self.c.play_mode == PlayMode::RepeatAll {
+            PlayMode::RepeatAll
+        } else {
+            PlayMode::Sequential
+        };
         self.save();
         self.selection.reset();
         self.start_track(index, 0, false, true, cx);
@@ -131,7 +138,8 @@ impl Center {
             at,
             vec![id],
             &[
-                Play, Next, Append, Save, Artist, Album, Reveal, Details, Remove,
+                Play, Next, Append, Save, Artist, Album, Reveal, Details, Copy, Move, Remove,
+                Delete,
             ],
             false,
             w,
@@ -140,11 +148,11 @@ impl Center {
     }
     pub(super) fn group_menu(&self, k: usize, at: Point<Pixels>, w: &mut Window, cx: &mut Cx) {
         use MediaAction::*;
-        if let Some(group) = self.library.groups().get(k) {
+        if self.library.groups().get(k).is_some() {
             self.action_menu(
                 at,
-                group.items.clone(),
-                &[Play, Append, Create, Save],
+                self.library.group_tracks(k, &self.c),
+                &[Play, Shuffle, Next, Append, Create, Save],
                 true,
                 w,
                 cx,
@@ -164,6 +172,7 @@ impl Center {
         let rev = self.selection.revision;
         let items = actions
             .iter()
+            .filter(|cmd| !matches!(cmd, MediaAction::Remove) || self.library.scope.can_unlist())
             .map(|&cmd| {
                 let (id, icon, label) = cmd.fields();
                 let label = match cmd {
@@ -180,12 +189,15 @@ impl Center {
                         }
                     });
                 });
-                if matches!(cmd, MediaAction::Remove) {
+                if matches!(cmd, MediaAction::Delete) {
                     item = item.separate().danger();
                 }
                 if matches!(
                     cmd,
-                    MediaAction::Artist | MediaAction::Reveal | MediaAction::Create
+                    MediaAction::Artist
+                        | MediaAction::Reveal
+                        | MediaAction::Create
+                        | MediaAction::Copy
                 ) {
                     item = item.separate();
                 }
@@ -218,6 +230,7 @@ impl Center {
                 self.play_in_view(id, cx)
             }
             MediaAction::Play => self.play_indices(ids, false, cx),
+            MediaAction::Shuffle => self.play_indices(ids, true, cx),
             MediaAction::Next | MediaAction::Append => {
                 self.enqueue(ids, matches!(cmd, MediaAction::Next), cx)
             }
@@ -319,45 +332,23 @@ impl Center {
         popup::open(at, items, self.i.menu(), w, cx);
     }
     pub(super) fn create_playlist(&self, paths: Vec<PathBuf>, w: &mut Window, cx: &mut Cx) {
-        let owner = cx.weak_entity();
-        let input = cx.new(|cx| InputState::new(w, cx).placeholder(tr("歌单名称")));
-        let paths = Rc::new(paths);
-        w.open_alert_dialog(cx, move |dialog, _, _| {
-            let owner = owner.clone();
-            let paths = paths.clone();
-            let input = input.clone();
-            dialog
-                .confirm()
-                .title(tr("新建歌单"))
-                .description(crate::ui::popup::field(&input).aria_label(tr("歌单名称")))
-                .ok_text(tr("创建"))
-                .cancel_text(tr("取消"))
-                .on_ok(move |_, _, cx| {
-                    let name = input.read(cx).value().to_string();
-                    owner
-                        .update(cx, |s, cx| {
-                            let mut cfg = s.c.clone();
-                            match cfg.catalog.create(&name, (*paths).clone()) {
-                                Ok(_) if s.commit(cfg) => {
-                                    s.report(Ok(()), tr("已创建歌单"));
-                                    s.selection.reset();
-                                    cx.notify();
-                                    true
-                                }
-                                Ok(_) => {
-                                    cx.notify();
-                                    false
-                                }
-                                Err(e) => {
-                                    s.report(Err(e), "");
-                                    cx.notify();
-                                    false
-                                }
-                            }
-                        })
-                        .unwrap_or(false)
-                })
-        });
+        self.name_dialog(
+            tr("新建歌单"),
+            tr("歌单名称"),
+            tr("创建"),
+            w,
+            cx,
+            move |s, name, _| {
+                let mut cfg = s.c.clone();
+                cfg.catalog.create(name, paths.clone())?;
+                let saved = s.commit(cfg);
+                if saved {
+                    s.report(Ok(()), tr("已创建歌单"));
+                    s.selection.reset();
+                }
+                Ok(saved)
+            },
+        );
     }
     pub(super) fn remove_playlist(&self, k: usize, w: &mut Window, cx: &mut Cx) {
         let Some(p) = self.c.catalog.playlists.get(k) else {
@@ -432,6 +423,9 @@ impl Center {
             MediaAction::Remove,
             MediaAction::Delete,
         ] {
+            if matches!(cmd, MediaAction::Remove) && !self.library.scope.can_unlist() {
+                continue;
+            }
             let (id, icon, label) = cmd.fields();
             let mut control = icon_button(
                 format!("batch-{id}"),

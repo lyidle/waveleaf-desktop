@@ -20,6 +20,7 @@
     "System/Library/Frameworks/Foundation.framework/Versions/C/Foundation.tbd": "e37d6ca39bc76413d9614b8db9a6392ff3dc3ef9fe4c9f8b878ef16d9ca5ea05",
     "System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO.tbd": "77627b732467c615513657d3c094c21afa13ee5c469e2a3cc6183e4b893279cb",
     "System/Library/Frameworks/IOKit.framework/Versions/A/IOKit.tbd": "5755cb98aff3609dd72d5c29e9b7021c2f64dd15d3bc27ecfeb89dcb0956e423",
+    "System/Library/Frameworks/MediaPlayer.framework/Versions/A/MediaPlayer.tbd": "f75610c1b5d202208ba43753d760f165bc4f5717de0745097f7574de99810291",
     "System/Library/Frameworks/Metal.framework/Versions/A/Metal.tbd": "3faadbcd5f3bf75494c6d55ab64a59f0d9dd37de862b7fe190f7082721d73b17",
     "System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore.tbd": "6737fab354b853000aa97185ad0ca7a66360119f80f6881544633911abe2f360",
     "System/Library/Frameworks/Security.framework/Versions/A/Security.tbd": "fa7c1ef3f9ce361a57aa559ffbc6ba8943c6eb0049c1b15d2cf3edf7b2e01986",

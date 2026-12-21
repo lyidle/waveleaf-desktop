@@ -25,7 +25,7 @@ impl Center {
             .size_full()
             .gap(px(12.))
             .child(
-                self.head(tr("桌面歌词"), tr("歌词跟随播放进度，锁定后可在此处解锁。"))
+                self.head(tr("桌面歌词"), tr("将鼠标移至歌词顶部中央，即可解除锁定。"))
                     .child(self.transfer_actions(
                         if tab == 2 {
                             Part::Themes
@@ -176,7 +176,6 @@ impl Center {
         );
         for (n, (label, on)) in [
             (tr("窗口置顶"), d.topmost),
-            (tr("始终显示阴影背景"), d.always_bg),
             (tr("全屏时自动隐藏"), d.hide_full),
             (tr("暂停时自动隐藏"), d.hide_paused),
             (tr("逐字效果"), d.progressive),
@@ -198,17 +197,74 @@ impl Center {
                             let d = &mut c.desktop;
                             match n {
                                 0 => d.topmost = !on,
-                                1 => d.always_bg = !on,
-                                2 => d.hide_full = !on,
-                                3 => d.hide_paused = !on,
-                                4 => d.progressive = !on,
-                                5 => d.locked = !on,
+                                1 => d.hide_full = !on,
+                                2 => d.hide_paused = !on,
+                                3 => d.progressive = !on,
+                                4 => d.locked = !on,
                                 _ => d.remember = !on,
                             }
                         })
                     })),
             );
         }
+        let color = d.background;
+        let background = panel(i)
+            .gap(px(8.))
+            .child(
+                row()
+                    .w_full()
+                    .child(title(tr("歌词背景"), 16., i.ink))
+                    .child(grow())
+                    .child(
+                        row()
+                            .control("caption-background")
+                            .cursor_pointer()
+                            .gap(px(9.))
+                            .h(px(32.))
+                            .child(text(format!("#{color:06X}"), 13., i.sub))
+                            .child(
+                                div()
+                                    .h(px(24.))
+                                    .w(px(49.))
+                                    .rounded(px(6.))
+                                    .border_1()
+                                    .border_color(rgb(i.border))
+                                    .bg(rgb(color)),
+                            )
+                            .on_click(cx.listener(move |_, _, w, cx| {
+                                let owner = cx.weak_entity();
+                                let default = Desktop::default().background;
+                                swatch::open(
+                                    tr("歌词背景"),
+                                    color,
+                                    default,
+                                    w,
+                                    cx,
+                                    move |value, _, cx| {
+                                        let _ = owner.update(cx, |s, cx| {
+                                            s.preference(cx, |c| {
+                                                c.desktop.background = value.unwrap_or(default)
+                                            });
+                                        });
+                                    },
+                                );
+                            })),
+                    ),
+            )
+            .child(self.numeric(
+                "caption-alpha",
+                0,
+                tr("背景透明度（%）"),
+                (i32::from(d.transparency), 0, 100, 1),
+                i,
+                cx,
+                |c, v| c.desktop.transparency = v as u8,
+            ))
+            .child(text(
+                tr("未锁定时，移入歌词区域显示背景和播放按钮。"),
+                13.,
+                i.sub,
+            ));
         let offset = panel(i)
             .child(
                 row()
@@ -237,6 +293,7 @@ impl Center {
         form_scroll("caption-flags")
             .gap(px(13.))
             .child(flags)
+            .child(background)
             .child(offset)
     }
 
@@ -276,10 +333,10 @@ impl Center {
                 row()
                     .child(text(tr("字体"), 14., i.ink))
                     .child(grow())
-                    .child(
+                    .child(popup::trigger(true, |anchor| {
                         action("font-select", family, "chevron-down", i.sub, i.accent)
                             .max_w(px(300.))
-                            .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
+                            .on_click(cx.listener(move |s, _, w, cx| {
                                 let mut fonts = cx.text_system().all_font_names();
                                 fonts.retain(|f| {
                                     !f.starts_with(['.', '@']) && !f.is_empty() && f.len() <= 160
@@ -313,9 +370,9 @@ impl Center {
                                         .checked(selected)
                                     })
                                     .collect();
-                                popup::open(e.position(), entries, s.i.menu(), w, cx);
-                            })),
-                    ),
+                                popup::open(anchor(), entries, s.i.menu(), w, cx);
+                            }))
+                    })),
             );
         for (n, label, v, min, max) in [
             (0, tr("字号"), layout.size, 16, 68),
@@ -599,33 +656,17 @@ impl Center {
     }
 
     fn name_theme(&self, w: &mut Window, cx: &mut Cx) {
-        let weak = cx.weak_entity();
-        let field = cx.new(|cx| InputState::new(w, cx).placeholder(tr("配色名称")));
-        w.open_alert_dialog(cx, move |d, _, _| {
-            let field = field.clone();
-            let owner = weak.clone();
-            d.confirm()
-                .title(tr("保存为新配色"))
-                .description(TextField::new(&field))
-                .ok_text(tr("保存"))
-                .cancel_text(tr("取消"))
-                .on_ok(move |_, _, cx| {
-                    let name = field.read(cx).value().to_string();
-                    owner
-                        .update(cx, |s, cx| {
-                            let mut next = s.c.clone();
-                            let saved = match next.desktop.add_theme(&name) {
-                                Ok(()) => s.commit(next),
-                                Err(e) => {
-                                    s.report(Err(e), "");
-                                    false
-                                }
-                            };
-                            cx.notify();
-                            saved
-                        })
-                        .unwrap_or(false)
-                })
-        });
+        self.name_dialog(
+            tr("保存为新配色"),
+            tr("配色名称"),
+            tr("保存"),
+            w,
+            cx,
+            |s, name, _| {
+                let mut next = s.c.clone();
+                next.desktop.add_theme(name)?;
+                Ok(s.commit(next))
+            },
+        );
     }
 }

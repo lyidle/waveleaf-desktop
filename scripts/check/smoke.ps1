@@ -50,7 +50,8 @@ try {
                 'remove-finished','remove-languages','remove-selected',
                 'empty','library','playing','expanded','lyric-panel','desktop-open','desktop-locked','desktop-unlocked',
                 'volume-panel','output-flyout','queue-panel','track-menu','track-details','selection','artists','albums',
-                'album-sort','statistics','compact','general','presets','palette','picker','picker-dark','custom','saved',
+                'album-sort','statistics','stats-hover','format-chart','quality-chart','collapse-chart',
+                'range-week','range-month','range-year','range-all','compact','general','presets','palette','picker','picker-dark','custom','saved',
                 'desk-settings','desk-layout','desk-palettes','keys','storage','activity','autoplay','about') {
             if ((Get-Item -LiteralPath "$dir/$page.png").Length -lt 1024) { throw "Empty preview ($page)" }
         }

@@ -26,10 +26,11 @@ test = false
 
 [features]
 mac-setup = []
-qa = []
+qa = ["shell_api/Media_Control"]
 packed-setup = []
 
 [dependencies]
+rfd = { version = "=0.15.4", default-features = false }
 # Keep Core Audio compatible with the same macOS 12 baseline as the UI.
 rodio = { version = "=0.21.1", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis", "mp4", "symphonia-alac"] }
 lofty = "0.26.0"
@@ -60,12 +61,14 @@ tray-icon = { version = "=0.27.0", default-features = false }
 [target.'cfg(windows)'.dependencies]
 winreg = { version = "0.55", features = ["transactions"] }
 windows = { version = "0.54.0", features = ["Win32_Media_Audio_Endpoints", "Win32_System_Com"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Storage_FileSystem","Win32_Graphics_Gdi","Win32_UI_Controls","Win32_Globalization","Win32_UI_Input_KeyboardAndMouse","Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility","Win32_UI_Shell","Win32_System_Threading","Win32_System_Memory","Win32_Security","Win32_System_LibraryLoader"] }
+shell_api = {package="windows",version="=0.62.2",default-features=false,features=["Foundation","Media","Storage_Streams","Win32_System_WinRT","Win32_System_Com","Win32_UI_Shell","Win32_Foundation","Win32_Storage_FileSystem"]}
+windows-sys = { version = "0.61", features = ["Win32_System_Environment","Win32_Foundation","Win32_Storage_FileSystem","Win32_Graphics_Gdi","Win32_UI_Controls","Win32_Globalization","Win32_UI_Input_KeyboardAndMouse","Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility","Win32_UI_Shell","Win32_System_Threading","Win32_System_Memory","Win32_Security","Win32_System_LibraryLoader"] }
 
 [target.'cfg(target_os="macos")'.dependencies]
 libc = "0.2"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSLocale", "NSString", "NSURL", "NSError", "objc2-core-foundation"] }
+block2 = "=0.6.2"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSArray", "NSLocale", "NSString", "NSURL", "NSError", "NSData","objc2-core-foundation"] }
 
 [build-dependencies]
 png = "0.18"

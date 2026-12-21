@@ -23,13 +23,15 @@ pub(in crate::ui) struct Bar {
     edge: Option<Task<()>>,
     queue: UniformListScrollHandle,
     volume: HitArea,
-    output: HitArea,
     flyout: HitArea,
 }
 impl Bar {
     #[cfg(all(debug_assertions, feature = "qa"))]
     pub(in crate::ui) fn is_open(&self) -> bool {
         self.open.target()
+    }
+    pub(super) fn queue_open(&self) -> bool {
+        self.current == Tool::Queue && self.open.target()
     }
     pub(in crate::ui) fn dismiss(&mut self) -> bool {
         self.leave = None;
@@ -87,20 +89,14 @@ impl Center {
             return;
         }
         let opened = self.bar.open.target();
-        if opened && !matches!(self.bar.current, Tool::Volume | Tool::Output) {
+        if opened && self.bar.current != Tool::Volume {
             return;
         }
         if self.bar.volume.get().contains(&at) {
             self.open_tool(Tool::Volume, cx);
-        } else if self.bar.output.get().contains(&at) {
-            self.open_tool(Tool::Output, cx);
         } else if opened {
             let panel = self.bar.flyout.get();
-            let trigger = if self.bar.current == Tool::Volume {
-                self.bar.volume.get()
-            } else {
-                self.bar.output.get()
-            };
+            let trigger = self.bar.volume.get();
             // The short bridge covers the travel from button to panel. Leaving
             // either area schedules just one close, never a repeating timer.
             let crossing = at.y >= panel.bottom()
@@ -181,7 +177,7 @@ impl Center {
                     let _ = moved.update(cx, |s, cx| {
                         if let Some(kind) = s.transport.drag {
                             if e.pressed_button == Some(MouseButton::Left) {
-                                s.update_slider(kind, e.position.x, cx);
+                                s.update_slider(kind, e.position, cx);
                             } else {
                                 s.finish_slider(cx);
                             }
@@ -195,7 +191,7 @@ impl Center {
                     }
                     let _ = view.update(cx, |s, cx| {
                         if let Some(kind) = s.transport.drag {
-                            s.update_slider(kind, e.position.x, cx);
+                            s.update_slider(kind, e.position, cx);
                             s.finish_slider(cx);
                             s.bar_pointer(e.position, w, cx);
                         }
@@ -230,7 +226,6 @@ impl Center {
         };
         let mut controls = row().w(panel_width).min_w_0().justify_end().gap(px(5.));
         for (id, icon, label, tool) in [
-            ("queue", "list-music", tr("播放队列"), Tool::Queue),
             ("devices", output, tr("播放设备"), Tool::Output),
             ("volume-button", level, tr("音量调节"), Tool::Volume),
         ] {
@@ -247,18 +242,14 @@ impl Center {
                 i.accent,
             )
             .size(px(31.));
-            if tool == Tool::Queue {
-                b = b.on_click(cx.listener(|s, _, _, cx| s.toggle_queue(cx)));
-            } else {
-                let area = if tool == Tool::Volume {
-                    self.bar.volume.clone()
-                } else {
-                    self.bar.output.clone()
-                };
+            if tool == Tool::Volume {
+                let area = self.bar.volume.clone();
                 b = b
                     .relative()
                     .on_prepaint(move |bounds, _, _| area.set(bounds))
                     .on_click(cx.listener(move |s, _, _, cx| s.open_tool(tool, cx)));
+            } else {
+                b = b.on_click(cx.listener(move |s, _, _, cx| s.toggle_tool(tool, cx)));
             }
             controls = controls.child(b);
         }
@@ -278,22 +269,19 @@ impl Center {
                 )
                 .on_click(cx.listener(|s, _, w, cx| s.toggle_desktop(w, cx))),
             )
-            .child(
-                icon_button(
-                    "lyric-style",
-                    "sliders-horizontal",
-                    16.,
-                    tr("歌词样式"),
-                    active(Tool::Style),
-                    i.accent,
+            .when(self.detail.open, |c| {
+                c.child(
+                    icon_button(
+                        "lyric-style",
+                        "sliders-horizontal",
+                        16.,
+                        tr("歌词样式"),
+                        active(Tool::Style),
+                        i.accent,
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| s.toggle_tool(Tool::Style, cx))),
                 )
-                .on_click(cx.listener(|s, _, w, cx| {
-                    if !s.detail.open {
-                        s.toggle_detail(w, cx);
-                    }
-                    s.toggle_tool(Tool::Style, cx);
-                })),
-            )
+            })
             .child(
                 icon_button(
                     "pin-player",
@@ -330,7 +318,7 @@ impl Center {
             self.i
         };
         let (label, width) = match tool {
-            Tool::Volume => (tr("音量调节"), 253.),
+            Tool::Volume => ("", 52.),
             Tool::Output => (tr("播放设备"), 345.),
             Tool::Queue => (tr("播放队列"), 388.),
             Tool::Style => (tr("歌词样式"), 350.),
@@ -346,27 +334,25 @@ impl Center {
         match tool {
             Tool::Volume => {
                 let v = self.volume();
-                head = head.child(title(format!("{v}%"), 15., i.accent));
-                body = body.child(
-                    row()
-                        .gap(px(10.))
-                        .child(
-                            icon_button(
-                                "mute",
-                                if v == 0 { "volume-x" } else { "volume-2" },
-                                17.,
-                                if v == 0 {
-                                    tr("取消静音")
-                                } else {
-                                    tr("静音")
-                                },
-                                i.sub,
-                                i.accent,
-                            )
-                            .on_click(cx.listener(|s, _, _, cx| s.mute(cx))),
+                body = body
+                    .items_center()
+                    .child(title(format!("{v}%"), 12., i.accent))
+                    .child(self.slider(Drag::Volume, v as f32 / 100., i, cx))
+                    .child(
+                        icon_button(
+                            "mute",
+                            if v == 0 { "volume-x" } else { "volume-2" },
+                            17.,
+                            if v == 0 {
+                                tr("取消静音")
+                            } else {
+                                tr("静音")
+                            },
+                            i.sub,
+                            i.accent,
                         )
-                        .child(grow().child(self.slider(Drag::Volume, v as f32 / 100., i, cx))),
-                );
+                        .on_click(cx.listener(|s, _, _, cx| s.mute(cx))),
+                    );
             }
             Tool::Output => {
                 head = head.child(
@@ -449,7 +435,7 @@ impl Center {
         let panel = surface(i)
             .relative()
             .control("player-panel")
-            .p(px(15.))
+            .p(px(if tool == Tool::Volume { 8. } else { 15. }))
             .w(px(width))
             .shadow_lg()
             .occlude()
@@ -459,11 +445,16 @@ impl Center {
                     cx.notify();
                 }
             }))
-            .child(head)
+            .when(tool != Tool::Volume, |d| d.child(head))
             .child(body);
         div()
             .absolute()
-            .right(px(17.))
+            .right(if tool == Tool::Volume {
+                (w.viewport_size().width - self.bar.volume.get().center().x - px(width / 2.))
+                    .max(px(8.))
+            } else {
+                px(17.)
+            })
             .bottom(px(BAR + 5. - (1. - alpha) * 13.))
             .opacity(alpha)
             .child(panel)

@@ -10,6 +10,9 @@ fn rounded(x: f32, y: f32, width: f32, height: f32, r: f32) -> bool {
     dx * dx + dy * dy <= r * r
 }
 fn icon(n: u32) -> Vec<u8> {
+    render_icon(n, false)
+}
+pub fn render_icon(n: u32, mask: bool) -> Vec<u8> {
     let mut pixels = Vec::new();
     let steps = if n > 256 { 2 } else { 5 };
     for y in 0..n {
@@ -28,7 +31,9 @@ fn icon(n: u32) -> Vec<u8> {
                         .enumerate()
                         .any(|(k, h)| rounded(x - (k as f32 - 2.) * 0.131, y, 0.078, h, 0.039));
                     let t = (0.5 - 0.45 * x - 0.55 * y).clamp(0., 1.);
-                    let color = if bar {
+                    let color = if mask {
+                        if bar { [255; 3] } else { [0; 3] }
+                    } else if bar {
                         [255, 255, 255]
                     } else {
                         [
@@ -101,6 +106,7 @@ fn main() {
         return;
     }
     println!("cargo:rerun-if-changed=src/i18n/build.rs");
+    fs::write(out.join("badge.png"), render_icon(256, true)).unwrap();
     fs::write(out.join("tray.png"), icon(32)).unwrap();
     catalog::generate(&out);
     package_index(&out);

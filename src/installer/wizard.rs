@@ -535,6 +535,18 @@ impl Wizard {
                 cx.notify();
             }
             Step::Options | Step::Integration => {
+                let fields: &[Slot] = if self.step == Step::Options {
+                    &[Slot::Program, Slot::Data]
+                } else {
+                    &[Slot::Music]
+                };
+                if fields
+                    .iter()
+                    .any(|&slot| self.inputs.problem(slot, cx).is_some())
+                {
+                    cx.notify();
+                    return;
+                }
                 let result = if self.step == Step::Options {
                     self.validate_options(w, cx)
                 } else {

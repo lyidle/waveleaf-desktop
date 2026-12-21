@@ -147,7 +147,7 @@ impl Center {
         } else {
             lib.tracks.iter().map(|t| t.path.clone()).collect()
         };
-        self.transport.queue = Queue::new(list, path, self.c.shuffle);
+        self.transport.queue = Queue::new(list, path, self.c.play_mode.shuffled());
     }
     pub(super) fn play_in_view(&mut self, index: usize, cx: &mut Cx) {
         // A direct click retries the actual decoder, even after a failed scan.
@@ -215,11 +215,17 @@ impl Center {
         if self.transport.queue.current().is_none() {
             self.make_queue(index);
         }
+        use crate::domain::queue::PlayMode;
+        let mode = if automatic {
+            self.c.play_mode
+        } else {
+            PlayMode::RepeatAll
+        };
         let lib = &self.library;
         let next = self
             .transport
             .queue
-            .advance(back, automatic && self.c.repeat_one, |p| {
+            .advance(back, mode, |p| {
                 lib.positions
                     .get(p)
                     .is_some_and(|&idx| !lib.tracks[idx].tags.unreadable)
@@ -235,7 +241,11 @@ impl Center {
             }
         } else {
             self.transport.phase = Phase::Idle;
-            self.problem("没有可播放的歌曲");
+            if mode == PlayMode::Sequential {
+                self.transport.position = self.duration();
+            } else {
+                self.problem("没有可播放的歌曲");
+            }
             cx.notify();
         }
     }
@@ -395,16 +405,15 @@ impl Center {
         }
         cx.notify();
     }
-    pub(super) fn toggle_shuffle(&mut self, cx: &mut Cx) {
-        self.c.shuffle = !self.c.shuffle;
-        self.transport.queue.shuffle(self.c.shuffle);
-        self.save();
-        cx.notify();
-    }
-    pub(super) fn toggle_repeat(&mut self, cx: &mut Cx) {
-        self.c.repeat_one = !self.c.repeat_one;
-        self.save();
-        cx.notify();
+    pub(super) fn set_play_mode(&mut self, mode: crate::domain::queue::PlayMode, cx: &mut Cx) {
+        if self.c.play_mode != mode {
+            if self.c.play_mode.shuffled() != mode.shuffled() {
+                self.transport.queue.shuffle(mode.shuffled());
+            }
+            self.c.play_mode = mode;
+            self.save();
+            cx.notify();
+        }
     }
     pub(super) fn volume(&self) -> u8 {
         if self.transport.muted {
@@ -414,7 +423,7 @@ impl Center {
         }
     }
     pub(super) fn apply_player_settings(&mut self) {
-        self.transport.queue.shuffle(self.c.shuffle);
+        self.transport.queue.shuffle(self.c.play_mode.shuffled());
         self.transport.audio.volume(self.volume());
     }
     pub(super) fn change_volume(&mut self, volume: u8, cx: &mut Cx) {
@@ -438,15 +447,19 @@ impl Center {
         self.transport.audio.volume(self.volume());
         cx.notify();
     }
-    pub(super) fn update_slider(&mut self, kind: Drag, x: Pixels, cx: &mut Cx) {
+    pub(super) fn update_slider(&mut self, kind: Drag, at: Point<Pixels>, cx: &mut Cx) {
         let bounds = match kind {
             Drag::Volume => self.transport.volume_bounds.get(),
             Drag::Seek => self.transport.seek_bounds.get(),
         };
-        if bounds.size.width <= px(0.) {
+        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
             return;
         }
-        let fraction = ((x - bounds.origin.x) / bounds.size.width).clamp(0., 1.);
+        let fraction = match kind {
+            Drag::Seek => (at.x - bounds.left()) / bounds.size.width,
+            Drag::Volume => (bounds.bottom() - at.y) / bounds.size.height,
+        }
+        .clamp(0., 1.);
         match kind {
             Drag::Seek => {
                 if self.duration() == 0 || self.transport.current.is_none() {
@@ -515,6 +528,109 @@ mod tests {
     };
 
     #[gpui_kit::test]
+    async fn wheel_browses_then_recenters_and_time_entry_validates_without_losing_focus(
+        cx: &mut TestAppContext,
+    ) {
+        use gpui_kit::{ScrollDelta, ScrollEvent, point};
+        let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, config) = Store::open(temp.path().to_owned()).unwrap();
+        let lrc = (0..25)
+            .map(|i| format!("[00:{i:02}.00]Line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(temp.path().join("sample.lrc"), lrc).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let view = cx.new(|cx| {
+                let mut s = Center::new(db, config, w, cx);
+                let path = temp.path().join("sample.mp3");
+                s.library.positions.insert(path.clone(), 0);
+                s.library.tracks.push(Track {
+                    path,
+                    size: 1,
+                    modified: 1,
+                    tags: Tags {
+                        title: "Example".into(),
+                        millis: 60000,
+                        ..Default::default()
+                    },
+                    search: String::new(),
+                });
+                s.library.filter(&s.c, true);
+                s.transport.current = Some(0);
+                s.transport.position = 10_000;
+                s.transport.phase = Phase::Paused;
+                s.detail.open = true;
+                s
+            });
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        cx.update(|w, _| w.activate_window());
+        cx.simulate_resize(size(px(920.), px(590.)));
+        cx.simulate_scale_factor_change(1.25);
+        cx.executor().allow_parking();
+        cx.condition(&view, |s, _| s.detail.line_at(10000) == 11)
+            .await;
+        cx.executor().forbid_parking();
+        cx.run_until_parked();
+        let lyrics = cx.debug_bounds("timed-lyrics").unwrap();
+        let center = lyrics.center();
+        assert!((center.y - px(265.)).abs() < px(2.), "{center:?}");
+        assert!((cx.debug_bounds("lyric-10").unwrap().center().y - center.y).abs() < px(1.5));
+        cx.simulate_mouse_move(center, None, Default::default());
+        cx.simulate_event(ScrollEvent {
+            position: center,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("lyric-10").unwrap().center().y < center.y - px(60.));
+        assert_eq!(view.read_with(cx, |s, _| s.displayed_position()), 10000);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(3100));
+        cx.run_until_parked();
+        assert!((cx.debug_bounds("lyric-10").unwrap().center().y - center.y).abs() < px(1.5));
+        let time = cx.debug_bounds("time-entry").unwrap().center();
+        cx.simulate_click(time, Default::default());
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert!(
+                view.read(cx).editing_time(w, cx),
+                "time field did not receive focus"
+            )
+        });
+        cx.simulate_input("2:01");
+        cx.update(|w, cx| assert!(view.read(cx).editing_time(w, cx), "time field lost focus"));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert!(
+                view.read(cx).editing_time(w, cx),
+                "invalid input lost focus"
+            )
+        });
+        assert!(cx.debug_bounds("time-error").is_some());
+        assert_eq!(view.read_with(cx, |s, _| s.transport.request), 0);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("time-entry").is_some());
+        cx.simulate_click(time, Default::default());
+        cx.run_until_parked();
+        cx.simulate_input("0:34");
+        cx.executor().allow_parking();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("time-entry").is_some());
+        // No audio hardware is used. The placeholder file fails before opening a stream.
+        assert_eq!(view.read_with(cx, |s, _| s.transport.request), 1);
+        cx.condition(&view, |s, _| s.transport.idle()).await;
+        cx.executor().forbid_parking();
+    }
+
+    #[gpui_kit::test]
     async fn position_refreshes_only_the_timeline_and_changed_lyrics(cx: &mut TestAppContext) {
         let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
         let (db, config) = Store::open(temp.path().to_owned()).unwrap();
@@ -553,15 +669,7 @@ mod tests {
         cx.run_until_parked();
         let draws = |s: &Center, cx: &App| {
             let r = &s.regions;
-            [
-                &r.title,
-                &r.library,
-                &r.controls,
-                &r.cover,
-                &r.timeline,
-                &r.details,
-            ]
-            .map(|v| v.read(cx).renders)
+            [&r.library, &r.controls, &r.cover, &r.timeline, &r.details].map(|v| v.read(cx).renders)
         };
         let tick = |ms| {
             move |s: &mut Center, cx: &mut Cx| {
@@ -577,11 +685,11 @@ mod tests {
         // Settle the pending library layout after resize before measuring ticks.
         cx.update(|w, cx| w.draw(cx).clear(cx));
         let mut expected = view.read_with(cx, draws);
-        assert!(expected[..5].iter().all(|&count| count > 0));
+        assert!(expected[..4].iter().all(|&count| count > 0));
         for ms in [200, 400, 600, 800, 1000] {
             view.update(cx, tick(ms));
             cx.run_until_parked();
-            expected[4] += 1;
+            expected[3] += 1;
             assert_eq!(view.read_with(cx, draws), expected);
         }
 
@@ -595,13 +703,14 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        view.read_with(cx, |s, _| assert_eq!(s.detail.line_at(1400), 2));
+        view.read_with(cx, |s, _| assert!(s.lyric_changed(1399, 1400, false)));
         let mut expected = view.read_with(cx, draws);
         for ms in [1200, 1400, 1600] {
             view.update(cx, tick(ms));
             cx.run_until_parked();
-            expected[4] += 1;
-            expected[5] += usize::from(ms == 1400);
+            expected[3] += 1;
+            expected[4] +=
+                usize::from(view.read_with(cx, |s, _| s.lyric_changed(ms - 200, ms, true)));
             assert_eq!(view.read_with(cx, draws), expected);
         }
 
@@ -613,10 +722,10 @@ mod tests {
         assert_eq!(view.read_with(cx, draws), hidden);
         cx.update(|w, cx| w.draw(cx).clear(cx));
         let offscreen = view.read_with(cx, draws);
-        assert!(offscreen[4] > hidden[4] && offscreen[5] > hidden[5]);
+        assert!(offscreen[3] > hidden[3] && offscreen[4] > hidden[4]);
         cx.simulate_visibility_change(WindowVisibility::Visible);
         cx.run_until_parked();
-        assert!(view.read_with(cx, draws)[4] > offscreen[4]);
+        assert!(view.read_with(cx, draws)[3] > offscreen[3]);
         view.read_with(cx, |s, _| assert_eq!(s.displayed_position(), 2000));
 
         view.update(cx, tick(2200));
@@ -679,7 +788,10 @@ mod tests {
                     position: 30_250,
                 },
             );
-            assert_eq!(s.c.listening.tracks[&path].millis, 2_650);
+            assert_eq!(
+                s.c.listening.snapshot(Default::default()).tracks[path.as_path()].millis,
+                2_650
+            );
             fire(
                 s,
                 cx,
@@ -695,8 +807,14 @@ mod tests {
                 State::Error(crate::audio::LoadFailure::Output("output")),
             );
             assert_eq!(s.library.invalid, 0);
-            assert_eq!(s.c.listening.tracks[&path].millis, 2_850);
-            assert_eq!(s.c.listening.tracks[&path].plays, 1);
+            assert_eq!(
+                s.c.listening.snapshot(Default::default()).tracks[path.as_path()].millis,
+                2_850
+            );
+            assert_eq!(
+                s.c.listening.snapshot(Default::default()).tracks[path.as_path()].plays,
+                1
+            );
         });
     }
 

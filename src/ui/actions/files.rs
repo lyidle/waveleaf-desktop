@@ -77,15 +77,10 @@ impl Center {
         let scope = self.library.scope;
         let paths: HashSet<_> = self.item_paths(ids).into_iter().collect();
         let count = paths.len();
-        let message = match scope {
-            Scope::Favorites | Scope::Recent | Scope::Playlist(_) => {
-                tf("从当前列表移除 {0} 首歌曲？音乐文件将保留。", &[&count])
-            }
-            _ => tf(
-                "从音乐库隐藏 {0} 首歌曲？文件保留，可在存储与迁移中恢复。",
-                &[&count],
-            ),
-        };
+        if !scope.can_unlist() || paths.is_empty() {
+            return;
+        }
+        let message = tf("从当前列表移除 {0} 首歌曲？音乐文件将保留。", &[&count]);
         ask(tr("从列表移除"), message, w, cx, move |s, _, cx| {
             let mut next = s.c.clone();
             match scope {
@@ -96,11 +91,10 @@ impl Center {
                         p.tracks.retain(|p| !paths.contains(p));
                     }
                 }
-                _ => next.catalog.excluded.extend(paths.iter().cloned()),
+                _ => return,
             }
             if s.commit(next) {
                 s.selection.reset();
-                s.library.rebuild_collections(&s.c);
                 s.library.filter(&s.c, false);
                 s.report(Ok(()), tr("已从列表移除，音乐文件保留"));
                 cx.notify();
@@ -164,7 +158,7 @@ impl Center {
                     }
                 };
                 let mut prompt = tf(
-                    "将 {0} 个音频文件放入 {1}，跳过同名文件。",
+                    "将 {0} 首歌曲放入 {1}？跳过同名文件。",
                     &[&n, &folder.display()],
                 );
                 let op = if matches!(action, MediaAction::Move) {
@@ -173,7 +167,7 @@ impl Center {
                         prompt.push_str(tr("将目标文件夹加入音乐库。"));
                     }
                     prompt.push('\n');
-                    prompt.push_str(tr("移动成功后移除源音频文件，单独的歌词和封面保留在原处。"));
+                    prompt.push_str(tr("仅移动音频，独立歌词和封面保留在原处。"));
                     Operation::Move(folder)
                 } else {
                     Operation::Copy(folder)
@@ -182,10 +176,7 @@ impl Center {
             }
             MediaAction::Delete => (
                 Operation::Recycle,
-                tf(
-                    "将 {0} 个音频文件移到系统回收站？此操作会影响磁盘上的文件。",
-                    &[&n],
-                ),
+                tf("将 {0} 个音频文件移到回收站？", &[&n]),
             ),
             _ => return,
         };

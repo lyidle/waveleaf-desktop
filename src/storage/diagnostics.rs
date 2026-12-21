@@ -22,6 +22,7 @@ pub enum Event {
     DecodeFailed,
     SeekFailed,
     OutputFailed,
+    MediaSessionFailed,
     Warning,
     Error,
     Panic,

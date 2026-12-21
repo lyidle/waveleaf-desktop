@@ -14,8 +14,7 @@ struct Playback {
     listening: std::sync::Arc<crate::domain::listening::Listening>,
     recent: Vec<PathBuf>,
     volume: u8,
-    shuffle: bool,
-    repeat_one: bool,
+    play_mode: crate::domain::queue::PlayMode,
 }
 
 #[derive(Default)]
@@ -60,8 +59,7 @@ impl Writer {
                         current.recent = update.recent;
                         current.listening = update.listening;
                         current.volume = update.volume;
-                        current.shuffle = update.shuffle;
-                        current.repeat_one = update.repeat_one;
+                        current.play_mode = update.play_mode;
                         dirty = true;
                     }
                     match command {
@@ -115,8 +113,7 @@ impl Writer {
             listening: cfg.listening.clone(),
             recent: cfg.recent.clone(),
             volume: cfg.volume,
-            shuffle: cfg.shuffle,
-            repeat_one: cfg.repeat_one,
+            play_mode: cfg.play_mode,
         };
         let mut slot = self.slot.lock().unwrap();
         if slot.pending.is_none() {
@@ -215,8 +212,7 @@ mod tests {
         assert_eq!(previous.output, "Demo");
         assert_eq!(previous.volume, 52);
         cfg.volume = 73;
-        cfg.shuffle = true;
-        cfg.repeat_one = true;
+        cfg.play_mode = crate::domain::queue::PlayMode::Shuffle;
         cfg.remember(&db.root.join("example.mp3"));
         db.save_playback(&cfg, &failures)?;
         drop(db);
@@ -225,7 +221,7 @@ mod tests {
         assert_eq!(restored.favorites, cfg.favorites);
         assert_eq!(restored.recent, cfg.recent);
         assert_eq!(restored.volume, 73);
-        assert!(restored.shuffle && restored.repeat_one);
+        assert_eq!(restored.play_mode, cfg.play_mode);
         assert!(errors.is_empty());
         Ok(())
     }

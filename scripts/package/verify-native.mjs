@@ -34,6 +34,7 @@ if (args[0] === '--windows') {
     const { dylibs, cdhash } = checkMachO(args[2], args[1], true);
     assert(dylibs.some(lib => lib.includes('/Metal.framework/')), 'Missing Metal');
     assert(dylibs.some(lib => lib.includes('/CoreAudio.framework/')), 'Missing Core Audio');
+    assert(dylibs.some(lib => lib.includes('/MediaPlayer.framework/')), 'Missing Now Playing support');
     console.log('macOS', args[1], 'signature and', dylibs.length, 'native imports checked, cdhash', cdhash);
 } else {
     for (const target of ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc', 'i686-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-apple-darwin']) {

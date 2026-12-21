@@ -3,6 +3,7 @@
 use super::*;
 use crate::domain::lyrics::Layout;
 
+mod controls;
 mod native;
 mod paint;
 pub(in crate::ui) use paint::{Phrase, caption};
@@ -13,7 +14,7 @@ pub(in crate::ui) struct Desk {
     pending: bool,
     generation: u64,
     pub(in crate::ui) tab: usize,
-    placement: Option<Bounds<Pixels>>,
+    placement: Option<(Bounds<Pixels>, f32)>,
     full: bool,
 }
 impl Desk {
@@ -60,12 +61,22 @@ impl Desk {
                     }
                     w.bounds_changed(cx);
                     w.draw(cx).clear(cx);
+                    if !locked {
+                        w.simulate_mouse_move(point(w.viewport_size().width / 2., px(59.)), cx);
+                        w.draw(cx).clear(cx);
+                    }
                     w.render_to_image()
                         .unwrap()
                         .save(crate::ui::qa::dest().join(format!("{name}.png")))
                         .unwrap();
+                    if name == "desktop-open" {
+                        crate::ui::qa::press(w, cx, "lock-lyrics");
+                    }
                 })
-                .unwrap()
+                .unwrap();
+            let overlay = win.entity(cx).unwrap();
+            let handle = overlay.read(cx).unlock.window_handle_for_qa();
+            controls::Unlock::check_handle(handle, locked, cx);
         });
     }
     fn close(&mut self, cx: &mut App) {
@@ -93,7 +104,7 @@ fn requested_height(l: Layout) -> Pixels {
         block
     })
     .ceil()
-        + px(54.)
+        + px(62.)
 }
 
 impl Center {
@@ -130,24 +141,29 @@ impl Center {
         let layout = self.c.desktop.layouts[usize::from(dark(self.c.desktop.mode, w))];
         let height = requested_height(layout).min(screen.size.height);
         let width = px(990.).min(screen.size.width * 0.9);
-        let bounds = self
+        let (bounds, scale) = self
             .desk
             .placement
-            .filter(|b| {
+            .filter(|(b, _)| {
                 cx.displays()
                     .iter()
                     .any(|d| d.visible_bounds().contains(&b.center()))
             })
-            .map(|b| Bounds::new(b.origin, size(b.size.width, height)))
+            .map(|(b, scale)| (Bounds::new(b.origin, size(b.size.width, height)), scale))
             .unwrap_or_else(|| {
-                Bounds::new(
-                    point(
-                        screen.center().x - width / 2.,
-                        (screen.bottom() - height - px(52.)).max(screen.top()),
+                (
+                    Bounds::new(
+                        point(
+                            screen.center().x - width / 2.,
+                            (screen.bottom() - height - px(52.)).max(screen.top()),
+                        ),
+                        size(width, height),
                     ),
-                    size(width, height),
+                    w.scale_factor(),
                 )
             });
+        #[cfg(not(windows))]
+        let _ = scale;
         let opts = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
@@ -173,6 +189,11 @@ impl Center {
             let opened = job.await;
             let mut accepted = false;
             let handle = opened.as_ref().ok().copied();
+            #[cfg(windows)]
+            let opened = opened.and_then(|win| {
+                win.update(cx, |_, w, _| native::place_hidden(w, bounds, scale))??;
+                Ok(win)
+            });
             let _ = weak.update(cx, |s, cx| {
                 if s.desk.generation != version {
                     return;
@@ -198,19 +219,9 @@ impl Center {
         if let Some(win) = self.desk.window
             && let Ok(overlay) = win.entity(cx)
             && overlay.read(cx).flags.is_some_and(|f| f.show)
+            && self.lyric_changed(old, new, self.c.desktop.progressive)
         {
-            let cfg = &self.c.desktop;
-            let l = &self.detail.lines;
-            let (a, b) = (cfg.position(old), cfg.position(new));
-            let (from, to) = (l.at(a), l.at(b));
-            if from != to
-                || cfg.progressive
-                    && to > 0
-                    && l.highlight(to - 1, a, self.duration())
-                        != l.highlight(to - 1, b, self.duration())
-            {
-                App::notify(cx, overlay.entity_id());
-            }
+            App::notify(cx, overlay.entity_id());
         }
     }
 }
@@ -218,7 +229,8 @@ struct Overlay {
     owner: WeakEntity<Center>,
     outside_full: bool,
     flags: Option<native::Flags>,
-    hovered: bool,
+    hover: motion::Motion,
+    unlock: controls::Unlock,
     #[cfg(windows)]
     watch: Option<native::Watch>,
 }
@@ -231,13 +243,17 @@ impl Overlay {
                 .detach();
         }
         cx.observe_window_bounds(w, |s, w, cx| {
-            let _ = s
-                .owner
-                .update(cx, |center, _| center.desk.placement = Some(w.bounds()));
+            let _ = s.owner.update(cx, |center, _| {
+                center.desk.placement = Some((w.bounds(), w.scale_factor()))
+            });
+            if let Some(flags) = s.flags {
+                s.unlock.sync(flags, w, cx);
+            }
         })
         .detach();
         cx.observe_window_appearance(w, |s, w, cx| s.sync(w, cx))
             .detach();
+        cx.on_release(|s, cx| s.unlock.close(cx)).detach();
         let weak = owner.clone();
         w.on_window_should_close(cx, move |_, cx| {
             let _ = weak.update(cx, |s, cx| {
@@ -250,7 +266,8 @@ impl Overlay {
             owner,
             outside_full: false,
             flags: None,
-            hovered: false,
+            hover: Default::default(),
+            unlock: Default::default(),
             #[cfg(windows)]
             watch: None,
         }
@@ -322,9 +339,10 @@ impl Overlay {
             }
             self.flags = Some(next);
             if next.locked || !show {
-                self.hovered = false;
+                self.hover = Default::default();
             }
         }
+        self.unlock.sync(next, w, cx);
         if show || capturing {
             cx.notify();
         }
@@ -339,7 +357,7 @@ impl Render for Overlay {
         let d = &center.c.desktop;
         let dark = dark(d.mode, w);
         let layout = d.layouts[usize::from(dark)];
-        let ink = Ink::new(center.i.accent, dark);
+        let amount = self.hover.frame(w, cx);
         let mut body = col()
             .control("caption-overlay")
             .size_full()
@@ -350,65 +368,22 @@ impl Render for Overlay {
             })
             .relative()
             .px(px(19.))
-            .pt(px(30.))
+            .pt(px(46.))
             .pb(px(12.))
             .overflow_hidden()
             .rounded(px(16.))
             .justify_center()
-            .when(d.always_bg || self.hovered, |v| {
-                v.bg(rgba(if dark { 0x101324c9 } else { 0xf5f7ffdc }))
-            })
+            .bg(rgba(d.hover_background(amount)))
             .child(caption(layout, center.phrases(layout)));
         if !d.locked {
             body = body
                 .on_hover(cx.listener(|s, over: &bool, _, cx| {
-                    s.hovered = *over;
+                    s.hover.set(*over);
                     cx.notify();
                 }))
                 .on_mouse_down(MouseButton::Left, |_, w, _| w.start_window_move());
-            if self.hovered {
-                let owner = self.owner.clone();
-                let close = self.owner.clone();
-                body = body.child(
-                    row()
-                        .absolute()
-                        .top(px(4.))
-                        .right(px(8.))
-                        .gap(px(6.))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(
-                            icon_button(
-                                "lock-lyrics",
-                                "lock-open",
-                                16.,
-                                tr("锁定位置并启用鼠标穿透"),
-                                ink.sub,
-                                ink.accent,
-                            )
-                            .on_click(move |_, _, cx| {
-                                let _ = owner.update(cx, |s, cx| {
-                                    s.preference(cx, |c| c.desktop.locked = true)
-                                });
-                            }),
-                        )
-                        .child(
-                            icon_button(
-                                "dismiss-lyrics",
-                                "x",
-                                16.,
-                                tr("隐藏桌面歌词"),
-                                ink.sub,
-                                ink.red,
-                            )
-                            .on_click(move |_, w, cx| {
-                                let _ = close.update(cx, |s, cx| {
-                                    s.desk.window = None;
-                                    cx.notify();
-                                });
-                                w.remove_window();
-                            }),
-                        ),
-                );
+            if amount > 0. {
+                body = body.child(self.controls(amount, center.transport.playing()));
             }
         }
         div().size_full().child(body)

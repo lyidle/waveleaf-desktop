@@ -209,9 +209,13 @@ impl Center {
 
     fn location_panel(&self, cx: &Cx) -> Div {
         let i = self.i;
-        let dirty = self.profile.read(cx).value().as_str() != self.db.root.to_string_lossy();
+        let value = self.profile.read(cx).value();
+        let dirty = value.as_str() != self.db.root.to_string_lossy();
+        let issue = path_field::parse(&value).err();
+        let enabled = dirty && issue.is_none();
         let mut heading = row()
             .gap(px(4.))
+            .child(text("*", 15., i.red))
             .child(title(tr("数据目录"), 16., i.ink))
             .child(grow());
         if dirty {
@@ -261,7 +265,7 @@ impl Center {
                 },
             );
         }));
-        let tone = if dirty {
+        let tone = if enabled {
             i
         } else {
             Ink {
@@ -271,7 +275,7 @@ impl Center {
             }
         };
         let apply = button("apply-root", tr("应用"), "", tone, true);
-        let apply = if dirty {
+        let apply = if enabled {
             apply
                 .tab_index(0)
                 .focus_visible(move |v| v.border_2().border_color(rgb(i.ink)))
@@ -279,19 +283,28 @@ impl Center {
         } else {
             apply.cursor_default()
         };
-        panel(i).gap(px(6.)).child(heading).child(
-            row()
-                .w_full()
-                .gap(px(9.))
-                .child(path_field::field(
-                    "profile",
-                    tr("数据目录"),
-                    &self.profile,
-                    false,
-                ))
-                .child(choose)
-                .child(apply.a11y_disabled(!dirty)),
-        )
+        panel(i)
+            .gap(px(6.))
+            .child(heading)
+            .child(
+                row()
+                    .w_full()
+                    .gap(px(9.))
+                    .child(path_field::field(
+                        "profile",
+                        tr("数据目录"),
+                        &self.profile,
+                        false,
+                        issue.as_ref().map(|_| i.red),
+                    ))
+                    .child(choose)
+                    .child(apply.a11y_disabled(!enabled)),
+            )
+            .children(
+                issue.map(|e| {
+                    text(crate::i18n::user_error(&e), 12., i.red).control("error-profile")
+                }),
+            )
     }
 
     pub(super) fn device_options(&self, i: Ink, cx: &Cx) -> Div {

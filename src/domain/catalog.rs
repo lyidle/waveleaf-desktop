@@ -3,7 +3,7 @@ use crate::i18n::tr;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     hash::Hash,
     path::{Path, PathBuf},
 };
@@ -15,6 +15,12 @@ pub enum Sort {
     Title,
     Artist,
     Album,
+    TrackNumber,
+    Year,
+    FileName,
+    FolderTitle,
+    Size,
+    Plays,
     Duration,
     Added,
     Modified,
@@ -37,7 +43,6 @@ pub struct Playlist {
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
     pub playlists: Vec<Playlist>,
-    pub excluded: BTreeSet<PathBuf>,
     pub rules: BTreeMap<String, Rule>,
     pub orders: BTreeMap<String, Vec<PathBuf>>,
     pub artists: Vec<String>,
@@ -55,7 +60,6 @@ impl Catalog {
             self.playlists.iter().all(|p| valid_name(&p.name)
                 && seen.insert(p.name.to_lowercase())
                 && valid(&p.tracks))
-                && self.excluded.iter().all(|p| p.is_absolute())
                 && self.orders.values().all(|p| valid(p))
                 && unique(&self.artists)
                 && unique(&self.albums),
@@ -89,7 +93,6 @@ impl Catalog {
         {
             list.retain(|p| !paths.contains(p));
         }
-        self.excluded.retain(|p| !paths.contains(p));
     }
     pub fn relocate(&mut self, changes: &HashMap<PathBuf, PathBuf>) {
         for list in self
@@ -98,10 +101,6 @@ impl Catalog {
             .chain(self.playlists.iter_mut().map(|p| &mut p.tracks))
         {
             remap(list, changes);
-        }
-        self.excluded.retain(|p| !changes.contains_key(p));
-        for new in changes.values() {
-            self.excluded.remove(new);
         }
     }
 }

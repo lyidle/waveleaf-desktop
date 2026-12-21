@@ -31,8 +31,7 @@ pub struct Config {
     pub favorites: BTreeSet<PathBuf>,
     pub recent: Vec<PathBuf>,
     pub volume: u8,
-    pub shuffle: bool,
-    pub repeat_one: bool,
+    pub play_mode: crate::domain::queue::PlayMode,
 }
 
 impl Default for Config {
@@ -55,8 +54,7 @@ impl Default for Config {
             favorites: BTreeSet::new(),
             recent: vec![],
             volume: 65,
-            shuffle: false,
-            repeat_one: false,
+            play_mode: Default::default(),
         }
     }
 }
@@ -79,10 +77,7 @@ impl Config {
         self.catalog.validate()?;
         self.desktop.validate()?;
         ensure!(self.player_style.valid(), tr("歌词样式超出范围"));
-        ensure!(
-            self.listening.tracks.keys().all(|p| p.is_absolute()),
-            tr("音乐库路径应为绝对路径")
-        );
+        ensure!(self.listening.valid_paths(), tr("音乐库路径应为绝对路径"));
         self.colors.validate()?;
         self.keys.validate_all()?;
         ensure!(

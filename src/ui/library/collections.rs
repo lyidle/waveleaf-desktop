@@ -8,11 +8,15 @@ pub(in crate::ui) struct Group {
     pub artist: String,
     pub items: Vec<usize>,
     pub millis: u64,
+    pub(super) latest: u64,
+    pub(super) year: u16,
     query: String,
 }
 impl Group {
     fn push(&mut self, index: usize, t: &Track) {
         self.items.push(index);
+        self.latest = self.latest.max(t.tags.added);
+        self.year = self.year.max(t.tags.year);
         self.millis = self.millis.saturating_add(t.tags.millis);
     }
 }
@@ -37,7 +41,7 @@ pub(in crate::ui) fn artists(t: &Track) -> Vec<&str> {
     }
     names
 }
-fn album_artist(t: &Track) -> &str {
+pub(super) fn album_artist(t: &Track) -> &str {
     if t.tags.album.is_empty() {
         // All untagged tracks remain accessible in one unnamed collection.
         ""
@@ -55,6 +59,9 @@ pub(in crate::ui) fn album_id(t: &Track) -> String {
     )
 }
 impl Scope {
+    pub fn can_unlist(self) -> bool {
+        matches!(self, Self::Favorites | Self::Recent | Self::Playlist(_))
+    }
     pub fn group_list(self) -> bool {
         matches!(self, Self::Artists | Self::Albums)
     }
@@ -106,36 +113,37 @@ impl Library {
         }
     }
     pub fn load_rule(&mut self, c: &Config) {
-        let Rule { sort, descending } =
-            c.catalog
-                .rules
-                .get(&self.key(c))
-                .copied()
-                .unwrap_or_else(|| {
-                    if self.scope.group_list() {
-                        Rule {
-                            sort: Sort::Title,
-                            descending: false,
-                        }
-                    } else {
-                        Rule::default()
-                    }
-                });
+        let Rule { sort, descending } = sorting::rule(self.scope, c, &self.key(c));
         self.sort = sort;
         self.desc = descending;
     }
-    pub fn rebuild_collections(&mut self, c: &Config) {
+    // A card plays the same order as opening it and pressing Play all.
+    pub fn group_tracks(&self, k: usize, c: &Config) -> Vec<usize> {
+        let Some(group) = self.groups().get(k) else {
+            return vec![];
+        };
+        let (scope, key) = if self.scope == Scope::Artists {
+            (Scope::Artist(k), format!("artist:{}", group.key))
+        } else {
+            (Scope::Album(k), format!("album:{}", group.key))
+        };
+        let mut rows = group.items.clone();
+        sorting::sort_tracks(
+            &self.tracks,
+            &mut rows,
+            sorting::rule(scope, c, &key),
+            c,
+            &key,
+        );
+        rows
+    }
+    pub fn rebuild_collections(&mut self) {
         let key = self.group().map(|g| g.key.clone());
         self.artists.clear();
         self.albums.clear();
         self.artist_ids.clear();
         self.album_ids.clear();
-        self.total = 0;
         for (idx, t) in self.tracks.iter().enumerate() {
-            if c.catalog.excluded.contains(&t.path) {
-                continue;
-            }
-            self.total += 1;
             for name in artists(t) {
                 let key = name.to_lowercase();
                 let k = *self.artist_ids.entry(key.clone()).or_insert_with(|| {
@@ -174,7 +182,6 @@ impl Library {
                     .map_or(Scope::Albums, |&id| Scope::Album(id)),
             };
         }
-        self.count_favorites(c);
     }
     pub(super) fn group_filter(&mut self, c: &Config) {
         let artists = self.scope == Scope::Artists;
@@ -186,25 +193,17 @@ impl Library {
             .filter(|(_, g)| terms.iter().all(|q| g.query.contains(q)))
             .map(|(n, _)| n)
             .collect();
-        let rows = &mut self.group_rows;
-        match self.sort {
-            Sort::Custom => {
-                let existing = if artists {
-                    &c.catalog.artists
-                } else {
-                    &c.catalog.albums
-                };
-                catalog::order(rows, existing.iter(), |n| &groups[n].key);
-            }
-            Sort::Count => rows.sort_by_key(|&n| groups[n].items.len()),
-            Sort::Artist => {
-                rows.sort_by_cached_key(|&n| (groups[n].artist.to_lowercase(), &groups[n].key))
-            }
-            _ => rows.sort_by_cached_key(|&n| (index::initial(&groups[n].name), &groups[n].key)),
-        }
-        if self.desc {
-            rows.reverse();
-        }
+        sorting::sort_groups(
+            groups,
+            &mut self.group_rows,
+            Rule {
+                sort: self.sort,
+                descending: self.desc,
+            },
+            c,
+            artists,
+            &self.tracks,
+        );
         self.sections = None;
         self.visible.clear();
         self.invalid = 0;

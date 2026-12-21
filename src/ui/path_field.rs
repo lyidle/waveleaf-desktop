@@ -39,6 +39,7 @@ pub(crate) fn field(
     title: &'static str,
     input: &Entity<InputState>,
     readonly: bool,
+    error: Option<u32>,
 ) -> Stateful<Div> {
     let value = input.clone();
     div()
@@ -51,7 +52,10 @@ pub(crate) fn field(
                 .whitespace_normal()
                 .build(w, cx)
         })
-        .child(TextField::path(input, title, readonly))
+        .child(
+            TextField::path(input, title, readonly)
+                .invalid(error.unwrap_or_default(), error.is_some()),
+        )
 }
 
 pub(crate) fn choose(id: &'static str, i: Ink) -> Stateful<Div> {

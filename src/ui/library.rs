@@ -9,6 +9,7 @@ use std::{
 
 pub(super) mod collections;
 mod index;
+mod sorting;
 pub(super) use crate::domain::catalog::Sort;
 pub(super) use collections::Group;
 pub(super) use index::Sections;
@@ -35,7 +36,6 @@ pub(super) struct Library {
     pub group_rows: Vec<usize>,
     pub artist_ids: HashMap<String, usize>,
     pub album_ids: HashMap<String, usize>,
-    pub total: usize,
     pub tracks: Vec<Track>,
     pub positions: HashMap<PathBuf, usize>,
     pub visible: Vec<usize>,
@@ -54,7 +54,6 @@ pub(super) struct Library {
     pub progress: (usize, usize),
     pub skipped: usize,
     pub invalid: usize,
-    pub favorite_count: usize,
     scanner: Arc<library::Scanner>,
     scan: Option<Task<()>>,
 }
@@ -98,7 +97,6 @@ impl Library {
             group_rows: vec![],
             artist_ids: HashMap::new(),
             album_ids: HashMap::new(),
-            total: 0,
             tracks: vec![],
             positions: HashMap::new(),
             visible: vec![],
@@ -117,7 +115,6 @@ impl Library {
             progress: (0, 0),
             skipped: 0,
             invalid: 0,
-            favorite_count: 0,
             scanner: Default::default(),
             scan: None,
         }
@@ -205,21 +202,12 @@ impl Library {
         }
         let tracks = &self.tracks;
         self.visible = self.unfiltered(c);
-        if !c.catalog.excluded.is_empty() {
-            self.visible
-                .retain(|&idx| !c.catalog.excluded.contains(&tracks[idx].path));
-        }
         if !self.query.is_empty() {
             let terms = self.query.split_whitespace().collect::<Vec<_>>();
             self.visible
                 .retain(|&idx| terms.iter().all(|term| tracks[idx].search.contains(term)));
         }
-        if self.sort == Sort::Custom
-            && let Some(order) = c.catalog.orders.get(&self.key(c))
-        {
-            crate::domain::catalog::order(&mut self.visible, order.iter(), |n| &tracks[n].path);
-        }
-        self.order();
+        self.order(c);
         self.recount_invalid();
     }
     pub(super) fn recount_invalid(&mut self) {
@@ -229,12 +217,12 @@ impl Library {
             .filter(|&&n| self.tracks[n].tags.unreadable)
             .count();
     }
-    fn count_favorites(&mut self, c: &Config) {
-        self.favorite_count = c
-            .favorites
-            .iter()
-            .filter(|p| self.positions.contains_key(*p) && !c.catalog.excluded.contains(*p))
-            .count();
+    pub(super) fn search_hint(&self) -> &'static str {
+        match self.scope {
+            Scope::Artists => tr("搜索艺术家"),
+            Scope::Albums => tr("搜索专辑或艺术家"),
+            _ => tr("搜索歌曲、艺术家、专辑"),
+        }
     }
     fn replace_tracks(&mut self, tracks: Vec<Track>) {
         // A warm rescan usually preserves every path and its slot. Compare the
@@ -313,7 +301,7 @@ impl Center {
                 lib.progress = (0, pending);
                 lib.skipped = skipped;
                 lib.replace_tracks(tracks);
-                lib.rebuild_collections(&self.c);
+                lib.rebuild_collections();
                 lib.load_rule(&self.c);
                 lib.filter(&self.c, false);
                 let previous = old.as_ref().and_then(|p| lib.positions.get(p)).copied();
@@ -358,7 +346,7 @@ impl Center {
                 );
                 if self.library.busy {
                     self.library.busy = false;
-                    self.library.rebuild_collections(&self.c);
+                    self.library.rebuild_collections();
                     self.library.load_rule(&self.c);
                     self.library.filter(&self.c, false);
                 }
@@ -450,23 +438,14 @@ impl Center {
         self.selection.reset();
         lib.scope = scope;
         lib.query.clear();
-        lib.input.update(cx, |state, cx| state.set_value("", w, cx));
+        lib.input.update(cx, |state, cx| {
+            state.set_placeholder(lib.search_hint(), w, cx);
+            state.set_value("", w, cx);
+        });
         lib.load_rule(&self.c);
         lib.filter(&self.c, true);
         self.focus.focus(w, cx);
         cx.notify();
-    }
-    pub(super) fn sort_by(&mut self, sort: Sort, cx: &mut Cx) {
-        let lib = &self.library;
-        let rule = if lib.sort == sort && lib.desc {
-            crate::domain::catalog::Rule::default()
-        } else {
-            crate::domain::catalog::Rule {
-                sort,
-                descending: lib.sort == sort && sort != Sort::Custom,
-            }
-        };
-        self.choose_sort(rule, cx);
     }
     pub(super) fn choose_sort(&mut self, rule: crate::domain::catalog::Rule, cx: &mut Cx) {
         let mut next = self.c.clone();
@@ -503,11 +482,8 @@ impl Center {
         };
         let mut next = self.c.clone();
         next.toggle_favorite(&track.path);
-        if self.commit(next) {
-            self.library.count_favorites(&self.c);
-            if self.library.scope == Scope::Favorites {
-                self.library.filter(&self.c, false);
-            }
+        if self.commit(next) && self.library.scope == Scope::Favorites {
+            self.library.filter(&self.c, false);
         }
         cx.notify();
     }
@@ -583,14 +559,13 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn restore_hidden_tracks_refreshes_lists_groups_and_statistics(cx: &mut TestAppContext) {
+    fn scanning_audio_registers_it_in_collections_and_statistics(cx: &mut TestAppContext) {
         use super::Scope;
         let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
         let (db, mut config) = Store::open(temp.path().to_owned()).unwrap();
         let audio = temp.path().join("one.wav");
         let data = crate::audio::tests::wav(160);
         std::fs::write(&audio, &data).unwrap();
-        config.catalog.excluded.insert(audio.clone());
         config.favorites.insert(audio.clone());
         config.recent.push(audio.clone());
         cx.update(gpui_kit::init);
@@ -618,18 +593,12 @@ mod tests {
                 },
                 cx,
             );
-            assert!(
-                s.library.visible.is_empty()
-                    && s.library.artists.is_empty()
-                    && s.library.albums.is_empty()
-            );
-            assert_eq!(s.library.favorite_count, 0);
+            assert_eq!(s.library.visible, [0]);
             s.library.scope = Scope::Stats;
-            s.restore_tracks();
+            s.library.filter(&s.c, true);
             assert_eq!(s.library.report.songs, 1);
             assert_eq!(s.library.artists.len(), 1);
             assert_eq!(s.library.albums.len(), 1);
-            assert_eq!(s.library.favorite_count, 1);
             for scope in [Scope::All, Scope::Recent, Scope::Favorites] {
                 s.library.scope = scope;
                 s.library.filter(&s.c, true);

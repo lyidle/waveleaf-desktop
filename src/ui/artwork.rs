@@ -19,6 +19,8 @@ type Picture = Arc<RenderImage>;
 type Slot = (usize, bool);
 // A few viewports of thumbnails and at most two large covers.
 const CACHE: usize = 72;
+// One bounded thumbnail cache serves both the virtual grid and song rows.
+const THUMB_EDGE: u32 = 192;
 const LARGE_CACHE: usize = 2;
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -85,6 +87,45 @@ impl Artwork {
             items: HashMap::new(),
             pending: HashMap::new(),
             retired: vec![],
+        }
+    }
+    // Encode the existing BGRA thumbnail for the OS. If the player is hidden
+    // and no view requested the image, reuse the background cover reader.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(super) fn media_image(
+        &self,
+        index: usize,
+        path: std::path::PathBuf,
+    ) -> impl FnOnce() -> Vec<u8> + Send + use<> {
+        let cached = self
+            .items
+            .get(&(index, false))
+            .or_else(|| self.items.get(&(index, true)))
+            .map(|(_, image)| image.clone());
+        let files = self.files.clone();
+        move || {
+            cached
+                .unwrap_or_else(|| read(&path, false, &files))
+                .and_then(|picture| {
+                    let small = thumbnail(&picture)?;
+                    let size = small.size(0);
+                    let mut pixels = small.as_bytes(0)?.to_vec();
+                    for pixel in pixels.as_chunks_mut::<4>().0 {
+                        pixel.swap(0, 2);
+                    }
+                    let mut png = Cursor::new(Vec::new());
+                    image::write_buffer_with_format(
+                        &mut png,
+                        &pixels,
+                        size.width.0 as u32,
+                        size.height.0 as u32,
+                        image::ExtendedColorType::Rgba8,
+                        image::ImageFormat::Png,
+                    )
+                    .ok()?;
+                    Some(png.into_inner())
+                })
+                .unwrap_or_else(|| include_bytes!(concat!(env!("OUT_DIR"), "/dusk.jpg")).to_vec())
         }
     }
     pub fn fallback(&self) -> Picture {
@@ -215,19 +256,19 @@ fn thumbnail(cover: &Picture) -> Option<Picture> {
     let size = cover.size(0);
     let (width, height) = (size.width.0 as u32, size.height.0 as u32);
     let side = width.max(height);
-    if side <= 96 {
+    if side <= THUMB_EDGE {
         return Some(cover.clone());
     }
     // The source is already BGRA. Resampling keeps the channel order intact.
     let pixels =
         image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, cover.as_bytes(0)?)?;
-    let scale = |n: u32| ((n * 96 + side / 2) / side).max(1);
+    let scale = |n: u32| ((n * THUMB_EDGE + side / 2) / side).max(1);
     let small = image::imageops::thumbnail(&pixels, scale(width), scale(height));
     Some(Arc::new(RenderImage::new([Frame::new(small)])))
 }
 
 fn read(path: &Path, large: bool, files: &CoverFiles) -> Option<Picture> {
-    let side = if large { 768 } else { 96 };
+    let side = if large { 768 } else { THUMB_EDGE };
     let opts = ParseOptions::new()
         .parsing_mode(ParsingMode::Relaxed)
         .read_properties(false)
@@ -290,9 +331,17 @@ impl Center {
         None
     }
     pub(super) fn thumb(&mut self, index: usize, cx: &mut Cx) -> Div {
+        self.cover_tile(index, 40., false, cx)
+    }
+    pub(super) fn cover_tile(&mut self, index: usize, edge: f32, artist: bool, cx: &mut Cx) -> Div {
+        let radius = if artist {
+            edge / 2.
+        } else {
+            (edge * 0.09).clamp(7., 14.)
+        };
         let tile = row()
-            .size(px(40.))
-            .rounded(px(7.))
+            .size(px(edge))
+            .rounded(px(radius))
             .justify_center()
             .overflow_hidden()
             .flex_shrink_0();
@@ -300,7 +349,7 @@ impl Center {
             tile.child(
                 img(image)
                     .size_full()
-                    .rounded(px(7.))
+                    .rounded(px(radius))
                     .object_fit(ObjectFit::Cover),
             )
         } else {
@@ -321,7 +370,11 @@ impl Center {
                 linear_color_stop(rgb(blend(color, 0xffffff, 38)), 0.),
                 linear_color_stop(rgb(color), 1.),
             ))
-            .child(glyph("disc-3", 22., 0xffffff))
+            .child(glyph(
+                if artist { "user-round" } else { "disc-3" },
+                (edge * 0.39).max(22.),
+                0xffffff,
+            ))
         }
     }
 }
@@ -387,7 +440,7 @@ mod tests {
             .files
             .get_or_load(&cover, false, || panic!("large cover is cached"))
             .unwrap();
-        assert_eq!((thumb.size(0).width.0, thumb.size(0).height.0), (96, 48));
+        assert_eq!((thumb.size(0).width.0, thumb.size(0).height.0), (192, 96));
         assert_eq!(
             &thumb.as_bytes(0).unwrap()[..4],
             &big.as_bytes(0).unwrap()[..4]

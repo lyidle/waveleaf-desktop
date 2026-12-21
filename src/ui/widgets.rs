@@ -79,6 +79,7 @@ use gpui_kit::component::input::InputState;
 pub(super) struct TextField {
     state: Entity<InputState>,
     search: bool,
+    invalid: Option<u32>,
     path: Option<(&'static str, bool)>,
 }
 
@@ -87,8 +88,13 @@ impl TextField {
         Self {
             state: state.clone(),
             search: false,
+            invalid: None,
             path: None,
         }
+    }
+    pub(super) fn invalid(mut self, red: u32, invalid: bool) -> Self {
+        self.invalid = invalid.then_some(red);
+        self
     }
     pub(super) fn search(state: &Entity<InputState>) -> Self {
         Self {
@@ -117,7 +123,7 @@ impl RenderOnce for TextField {
         }
         let input = crate::ui::popup::field(&self.state)
             .cleanable(self.search)
-            .focus_bordered(w.is_window_active());
+            .focus_bordered(self.invalid.is_none() && w.is_window_active());
         let input = if let Some((label, readonly)) = self.path {
             input.aria_label(label).readonly(readonly)
         } else if self.search {
@@ -133,11 +139,82 @@ impl RenderOnce for TextField {
         } else {
             input
         };
-        field.child(input)
+        if let Some(red) = self.invalid {
+            field
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(red))
+                .child(input.bordered(false))
+        } else {
+            field.child(input)
+        }
     }
 }
 
 impl Center {
+    pub(super) fn name_dialog(
+        &self,
+        title: &'static str,
+        label: &'static str,
+        ok: &'static str,
+        w: &mut Window,
+        cx: &mut Cx,
+        apply: impl Fn(&mut Center, &str, &mut Cx) -> Result<bool> + 'static,
+    ) {
+        let owner = cx.weak_entity();
+        let input = cx.new(|cx| InputState::new(w, cx).placeholder(label));
+        let apply = Rc::new(apply);
+        let issue = Rc::new(std::cell::RefCell::new(None::<String>));
+        let pending = issue.clone();
+        w.subscribe(&input, cx, move |_, event: &InputEvent, w, _| {
+            if matches!(event, InputEvent::Change) && pending.borrow_mut().take().is_some() {
+                w.refresh();
+            }
+        })
+        .detach();
+        let red = self.i.red;
+        w.open_alert_dialog(cx, move |dialog, _, _| {
+            let owner = owner.clone();
+            let field = input.clone();
+            let apply = apply.clone();
+            let error = issue.clone();
+            let problem = error.borrow().clone();
+            let description = col()
+                .gap(px(6.))
+                .child(row().gap(px(6.)).child(text("*", 14., red)).child(
+                    grow().child(
+                        TextField::path(&field, label, false).invalid(red, problem.is_some()),
+                    ),
+                ))
+                .children(
+                    problem.map(|s| text(s, 12., red).debug_selector(|| "name-error".into())),
+                );
+            dialog
+                .confirm()
+                .title(title)
+                .description(description)
+                .ok_text(ok)
+                .cancel_text(tr("取消"))
+                .on_ok(move |_, w, cx| {
+                    let value = field.read(cx).value().to_string();
+                    owner
+                        .update(cx, |s, cx| {
+                            let saved = match apply(s, &value, cx) {
+                                Ok(done) => done,
+                                Err(e) => {
+                                    *error.borrow_mut() = Some(i18n::user_error(&e));
+                                    field.update(cx, |f, cx| f.focus(w, cx));
+                                    w.refresh();
+                                    false
+                                }
+                            };
+                            cx.notify();
+                            saved
+                        })
+                        .unwrap_or(false)
+                })
+        });
+    }
     pub(super) fn head(&self, label: &str, sub: &str) -> Div {
         row().h(px(62.)).flex_shrink_0().gap(px(10.)).child(
             col()

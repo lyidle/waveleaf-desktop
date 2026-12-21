@@ -95,7 +95,7 @@ impl Center {
         list
     }
 
-    pub(super) fn group_list(&self, pad: f32, cx: &Cx) -> Div {
+    pub(super) fn group_list(&self, width: f32, pad: f32, cx: &Cx) -> Div {
         let count = self.library.group_rows.len();
         let i = self.i;
         if count == 0 {
@@ -105,13 +105,29 @@ impl Center {
                 .child(text(tr("暂无匹配项"), 15., i.sub));
         }
         let owner = cx.entity();
-        let list = uniform_list("collection-rows", count, move |range, w, cx| {
-            owner.update(cx, |s, cx| {
-                range
-                    .filter_map(|slot| s.sortable_row(slot, true, w, cx))
-                    .collect::<Vec<_>>()
-            })
-        })
+        let available = (width - (pad - 8.) * 2.).max(1.);
+        let layout = reorder::Cards::grid(available, self.library.scope == Scope::Artists);
+        let columns = layout.columns;
+        let list = uniform_list(
+            "collection-rows",
+            count.div_ceil(columns),
+            move |range, w, cx| {
+                owner.update(cx, |s, cx| {
+                    range
+                        .map(|line| {
+                            let mut strip = row().w_full().h(px(layout.height));
+                            for column in 0..columns {
+                                let k = line * columns + column;
+                                // Keep the last incomplete row aligned to the grid.
+                                let card = s.sortable_row(k, layout, w, cx);
+                                strip = strip.child(grow().h_full().children(card));
+                            }
+                            strip
+                        })
+                        .collect::<Vec<_>>()
+                })
+            },
+        )
         .track_scroll(&self.library.scroll)
         .size_full();
         with_bar(
@@ -121,8 +137,10 @@ impl Center {
                     .relative()
                     .min_h_0()
                     .overflow_hidden()
-                    .p(px(pad - 8.))
+                    .px(px(pad - 8.))
+                    .pb(px(pad - 8.))
                     .child(list),
+                layout,
                 cx,
             ),
             "groups-scroll",
@@ -131,7 +149,7 @@ impl Center {
         )
     }
 
-    pub(super) fn folder_card(&mut self, k: usize, cx: &mut Cx) -> Div {
+    pub(super) fn folder_card(&mut self, k: usize, edge: f32, cx: &mut Cx) -> Div {
         let i = self.i;
         let artists = self.library.scope == Scope::Artists;
         let scope = if artists {
@@ -140,73 +158,75 @@ impl Center {
             Scope::Album(k)
         };
         let first = self.library.groups()[k].items[0];
-        let art = self.thumb(first, cx);
+        let art = self.cover_tile(first, edge, artists, cx);
         let group = &self.library.groups()[k];
         let name = if !group.name.is_empty() {
-            group.name.as_str()
+            group.name.clone()
         } else if artists {
-            tr("未知艺术家")
+            tr("未知艺术家").to_owned()
         } else {
-            tr("未知专辑")
+            tr("未知专辑").to_owned()
         };
         let songs = tf("{0} 首", &[&group.items.len()]);
-        let mut middle = col()
-            .flex_1()
-            .min_w_0()
-            .gap(px(3.))
-            .child(title(name.to_owned(), 16., i.ink).truncate());
-        if !artists && !group.name.is_empty() {
-            let artist = if group.artist.is_empty() {
-                tr("未知艺术家")
-            } else {
-                group.artist.as_str()
-            };
-            middle = middle.child(text(artist.to_owned(), 13., i.sub).truncate());
-        }
-        let card = clickable(format!("collection-{k}"), i.card, i.bg)
-            .h(px(66.))
+        let subtitle = if artists || group.artist.is_empty() {
+            songs.clone()
+        } else {
+            format!("{} · {songs}", group.artist)
+        };
+        let hint = format!("{name}\n{subtitle} · {}", time_span(group.millis));
+        let id: SharedString = format!("collection-{k}").into();
+        let action = |id: &str, icon: &str, label: &'static str| {
+            icon_button(
+                format!("collection-{id}-{k}"),
+                icon,
+                15.,
+                label,
+                0xffffff,
+                0xffffff,
+            )
+            .bg(rgba(0x111827b8))
+        };
+        let art = art.relative().child(
+            row()
+                .absolute()
+                .inset_0()
+                .justify_center()
+                .gap(px(7.))
+                .invisible()
+                .group_hover(id.clone(), |s| s.visible())
+                .child(
+                    action("play", "play-solid", tr("播放")).on_click(cx.listener(
+                        move |s, _, _, cx| {
+                            cx.stop_propagation();
+                            let ids = s.library.group_tracks(k, &s.c);
+                            s.play_indices(&ids, false, cx);
+                        },
+                    )),
+                )
+                .child(
+                    action("menu", "ellipsis", tr("更多操作")).on_click(cx.listener(
+                        move |s, e: &ClickEvent, w, cx| {
+                            cx.stop_propagation();
+                            s.group_menu(k, e.position(), w, cx);
+                        },
+                    )),
+                ),
+        );
+        let card = clickable(id.clone(), i.card, i.bg)
+            .group(id)
+            .flex_col()
+            .items_center()
+            .justify_center()
             .w_full()
-            .px(px(12.))
-            .gap(px(15.))
-            .rounded(px(11.))
-            .child(art)
-            .child(middle)
-            .child(text(songs, 14., i.sub).flex_shrink_0())
-            .child(
-                text(clock(group.millis), 13., i.sub)
-                    .w(px(95.))
-                    .text_right()
-                    .truncate(),
-            )
-            .child(
-                icon_button(
-                    format!("collection-play-{k}"),
-                    "play",
-                    16.,
-                    tr("播放"),
-                    i.sub,
-                    i.accent,
-                )
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    cx.stop_propagation();
-                    let ids = s.library.groups()[k].items.clone();
-                    s.play_indices(&ids, false, cx);
-                })),
-            )
-            .child(
-                icon_button(
-                    format!("collection-menu-{k}"),
-                    "ellipsis",
-                    17.,
-                    tr("更多操作"),
-                    i.sub,
-                    i.accent,
-                )
-                .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
-                    cx.stop_propagation();
-                    s.group_menu(k, e.position(), w, cx);
-                })),
-            )
+            .h_full()
+            .gap(px(3.))
+            .rounded(px(13.))
+            .px(px(8.))
+            .aria_label(name.clone())
+            .child(art.mb(px(5.)))
+            .child(title(name, 15., i.ink).w_full().text_center().truncate())
+            .child(text(subtitle, 13., i.sub).w_full().text_center().truncate())
+            .menu_hint(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |s, e: &MouseDownEvent, w, cx| {
@@ -215,6 +235,6 @@ impl Center {
                 }),
             )
             .on_click(cx.listener(move |s, _, w, cx| s.select_scope(scope, w, cx)));
-        div().w_full().h(px(70.)).pt(px(2.)).child(card)
+        div().size_full().p(px(4.)).child(card)
     }
 }

@@ -176,7 +176,8 @@ impl Layout {
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     pub topmost: bool,
-    pub always_bg: bool,
+    pub background: u32,
+    pub transparency: u8,
     pub hide_full: bool,
     pub hide_paused: bool,
     pub progressive: bool,
@@ -193,7 +194,8 @@ impl Default for Desktop {
     fn default() -> Self {
         Self {
             topmost: true,
-            always_bg: false,
+            background: 0x647ea8,
+            transparency: 42,
             hide_full: true,
             hide_paused: false,
             progressive: true,
@@ -209,10 +211,21 @@ impl Default for Desktop {
     }
 }
 impl Desktop {
+    pub fn hover_background(&self, hover: f32) -> u32 {
+        let opacity = if self.locked {
+            0.
+        } else {
+            (100 - self.transparency.min(100)) as f32 * 0.01 * hover.clamp(0., 1.)
+        };
+        (self.background << 8) | (255. * opacity).round() as u32
+    }
+
     pub fn validate(&self) -> Result<()> {
         let mut seen = std::collections::HashSet::new();
         ensure!(
             self.offset.unsigned_abs() <= 10000
+                && self.background <= 0xffffff
+                && self.transparency <= 100
                 && self.mode <= 2
                 && self
                     .fonts
@@ -352,4 +365,25 @@ mod tests {
         d.offset = -2000;
         assert_eq!(d.position(1000), 0);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn caption_background_follows_hover_and_never_blocks_when_locked() {
+    let mut d = Desktop {
+        background: 0x426486,
+        transparency: 20,
+        ..Desktop::default()
+    };
+    assert_eq!(d.hover_background(0.), 0x42648600);
+    assert_eq!(d.hover_background(0.5), 0x42648666);
+    assert_eq!(d.hover_background(1.), 0x426486cc);
+    d.locked = true;
+    assert_eq!(d.hover_background(1.) & 255, 0);
+    d.locked = false;
+    d.transparency = 101;
+    assert!(d.validate().is_err());
+    d.transparency = 0;
+    d.background = 0x01000000;
+    assert!(d.validate().is_err());
 }

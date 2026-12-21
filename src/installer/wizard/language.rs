@@ -41,11 +41,8 @@ impl Wizard {
         if self.locked() {
             return button.disabled(true).into_any_element();
         }
-        button
-            .on_click(move |e, w, cx| {
-                let mut anchor = e.position();
-                anchor.x -= px(178.);
-                anchor.y += px(18.);
+        ui::popup::trigger(true, |anchor| {
+            button.on_click(move |_, w, cx| {
                 let items = Language::ALL
                     .into_iter()
                     .enumerate()
@@ -62,9 +59,10 @@ impl Wizard {
                         .checked(language == selected)
                     })
                     .collect();
-                ui::popup::open(anchor, items, ink.menu(), w, cx);
+                ui::popup::open(anchor(), items, ink.menu(), w, cx);
             })
-            .into_any_element()
+        })
+        .into_any_element()
     }
 
     pub(super) fn select_language(&mut self, language: Language, w: &mut Window, cx: &mut Cx) {

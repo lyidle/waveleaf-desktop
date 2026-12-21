@@ -175,7 +175,7 @@ impl Store {
     }
     fn write_settings(root: &Path, cfg: &Config) -> Result<()> {
         cfg.validate()?;
-        let bytes = serde_json::to_vec_pretty(cfg)?;
+        let bytes = serde_json::to_vec(cfg)?;
         ensure!(bytes.len() < 16 * 1024 * 1024, Message::new("设置项过多"));
         files::save_file(&root.join("settings.json"), |file| {
             use std::io::Write;

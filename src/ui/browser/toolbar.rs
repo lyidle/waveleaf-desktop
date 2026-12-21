@@ -32,11 +32,13 @@ impl Center {
                 .min_w_0()
                 .truncate(),
             )
-            .child(
-                div()
-                    .w(px((width * 0.405).max(182.)))
-                    .child(TextField::search(&lib.input)),
-            )
+            .when(!lib.scope.group_list(), |h| {
+                h.child(
+                    div()
+                        .w(px((width * 0.405).max(182.)))
+                        .child(TextField::search(&lib.input)),
+                )
+            })
     }
 
     pub(super) fn collection_tools(&self, cx: &mut Cx) -> Div {
@@ -53,7 +55,15 @@ impl Center {
             lib.visible.len()
         };
         let mut bar = row().w_full().h(px(38.)).flex_shrink_0().gap(px(8.));
-        if !groups && count > 0 {
+        if groups {
+            bar = bar.child(
+                div()
+                    .min_w_0()
+                    .w(relative(0.62))
+                    .max_w(px(620.))
+                    .child(TextField::search(&lib.input)),
+            );
+        } else if count > 0 {
             for (id, icon, label, shuffle) in [
                 ("play-all", "play-solid", tr("播放全部"), false),
                 ("shuffle-all", "shuffle", tr("随机播放"), true),
@@ -166,7 +176,7 @@ impl Center {
                 );
             }
         }
-        bar = bar.child(
+        bar = bar.child(popup::trigger(true, |anchor| {
             icon_button(
                 "sort-options",
                 "arrow-up-down",
@@ -175,8 +185,8 @@ impl Center {
                 i.sub,
                 i.accent,
             )
-            .on_click(cx.listener(|s, e: &ClickEvent, w, cx| s.sort_menu(e.position(), w, cx))),
-        );
+            .on_click(cx.listener(move |s, _, w, cx| s.sort_menu(anchor(), w, cx)))
+        }));
         if !lib.busy && !self.selection.working() {
             bar = bar.child(
                 icon_button("rescan", "refresh-cw", 15., tr("重新扫描"), i.sub, i.accent)
@@ -186,7 +196,7 @@ impl Center {
         bar
     }
 
-    fn sort_menu(&self, at: Point<Pixels>, w: &mut Window, cx: &mut Cx) {
+    fn sort_menu(&self, at: popup::Anchor, w: &mut Window, cx: &mut Cx) {
         use Sort::*;
         let scope = self.library.scope;
         let selected = self.library.sort;
@@ -195,18 +205,30 @@ impl Center {
             let mut v = vec![
                 (Title, "file-text", tr("按名称排序")),
                 (Count, "list-checks", tr("按数量排序")),
+                (Duration, "clock", tr("总时长")),
+                (Plays, "play", tr("播放次数")),
+                (Added, "clock", tr("最近添加")),
             ];
             if scope == Scope::Albums {
-                v.insert(0, (Artist, "user-round", tr("按专辑艺人排序")));
+                v.insert(1, (Artist, "user-round", tr("按专辑艺人排序")));
+                v.insert(2, (Year, "disc-3", tr("年份")));
             }
             v
         } else {
             vec![
                 (Folder, "list-music", tr("默认顺序")),
                 (Title, "music", tr("歌曲名")),
-                (Artist, "user-round", tr("艺术家名")),
+                (Artist, "user-round", tr("艺术家 · 专辑")),
+                (Album, "disc-3", tr("专辑 · 音轨")),
+                (TrackNumber, "list-start", tr("碟号 · 音轨")),
+                (Year, "disc-3", tr("年份")),
+                (Plays, "play", tr("播放次数")),
+                (Duration, "clock", tr("时长")),
                 (Added, "clock", tr("添加时间")),
                 (Modified, "pencil", tr("修改时间")),
+                (FileName, "file-music", tr("文件名")),
+                (FolderTitle, "folder", tr("文件夹 · 歌曲名")),
+                (Size, "hard-drive", tr("文件大小")),
             ]
         };
         choices.push((Custom, "sliders-horizontal", tr("自定义排序")));
@@ -218,7 +240,7 @@ impl Center {
                     let descending = if selected == sort {
                         desc
                     } else {
-                        matches!(sort, Added | Modified | Count)
+                        matches!(sort, Added | Modified | Count | Year | Size | Plays)
                     };
                     s.choose_sort(Rule { sort, descending }, cx)
                 });

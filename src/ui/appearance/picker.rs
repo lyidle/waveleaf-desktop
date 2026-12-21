@@ -166,7 +166,9 @@ impl Center {
                     .min_w_0()
                     .debug_selector(|| format!("scheme-value-{n}"))
                     .child(text(tr(name), 12., i.sub))
-                    .child(TextField::new(&self.studio.fields[n])),
+                    .child(
+                        TextField::new(&self.studio.fields[n]).invalid(i.red, self.studio.invalid),
+                    ),
             );
         }
         surface(i)
@@ -279,7 +281,17 @@ impl Center {
         let name = if themes::original(editing).is_some() {
             title(scheme_label(editing), 16., i.ink).truncate()
         } else {
-            div().child(TextField::new(&self.studio.name))
+            col()
+                .gap(px(4.))
+                .child(
+                    row().gap(px(6.)).child(text("*", 14., i.red)).child(
+                        grow().child(
+                            TextField::new(&self.studio.name)
+                                .invalid(i.red, self.studio.name_error.is_some()),
+                        ),
+                    ),
+                )
+                .children(self.studio.name_error.clone().map(|s| text(s, 12., i.red)))
         };
         let mut bar = row().h(px(34.)).w_full().gap(px(3.));
         for (n, c) in [i.ink, i.accent, i.sub, i.tint, i.bg, i.card]

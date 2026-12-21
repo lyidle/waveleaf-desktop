@@ -163,6 +163,10 @@ pub(crate) struct PageMotion {
     started: Option<std::time::Instant>,
 }
 impl PageMotion {
+    pub fn reset(&mut self, page: u8) {
+        self.page = Some(page);
+        self.started = None;
+    }
     pub fn apply(&mut self, page: u8, child: Div, w: &mut Window, cx: &App) -> Div {
         if self.page.replace(page).is_some_and(|old| old != page) {
             self.started = Some(std::time::Instant::now());

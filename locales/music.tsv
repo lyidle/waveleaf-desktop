@@ -20,7 +20,6 @@ zh-CN	en	ja
 点击爱心，收藏喜欢的歌曲	Click a heart to save a favorite	ハートをクリックしてお気に入りに追加
 播放过的歌曲会出现在这里	Songs you play will appear here	再生した曲がここに表示されます
 此文件夹中没有找到歌曲	No songs in this folder	このフォルダーに曲がありません
-歌曲	Song	曲名
 艺术家	Artists	アーティスト
 艺术家名	Artist	アーティスト
 专辑	Albums	アルバム
@@ -36,21 +35,14 @@ zh-CN	en	ja
 无法保存索引，下次将重新扫描	Couldn’t save the index. Waveleaf will scan again next time.	索引を保存できませんでした。次回再スキャンします。
 此文件夹已在音乐库中	This folder is already in your library	このフォルダーはすでに追加されています
 从音乐库中移除「{0}」？磁盘上的文件将保留。	Remove “{0}” from your library? Files on disk will be kept.	「{0}」をライブラリから外しますか？ディスク上のファイルは残ります。
-正在播放	Now playing	再生中
-已暂停	Paused	一時停止中
-加载中…	Loading…	読込中…
-待播放	Ready to play	再生待ち
 定位当前歌曲	Show current song	現在の曲を表示
 取消静音	Unmute	ミュート解除
 静音	Mute	ミュート
 暂停	Pause	一時停止
 播放	Play	再生
-关闭随机播放	Turn off shuffle	シャッフルをオフ
 随机播放	Shuffle	シャッフル
 上一首	Previous song	前の曲
 下一首	Next song	次の曲
-切换到列表循环	Repeat all	全曲リピート
-切换到单曲循环	Repeat one	1 曲リピート
 返回音乐库	Back to library	ライブラリに戻る
 切换到浅色	Use light mode	ライトモードにする
 切换到深色	Use dark mode	ダークモードにする
@@ -60,7 +52,6 @@ zh-CN	en	ja
 关于听澜	About Waveleaf	Waveleaf について
 许可已导出	Licenses exported	ライセンスを書き出しました
 卸载听澜	Uninstall Waveleaf	ウェーブリーフをアンインストール
-关闭提示	Dismiss	閉じる
 统计	Statistics	統計
 未知专辑	Unknown album	不明なアルバム
 专辑艺人	Album artist	アルバムアーティスト
@@ -112,3 +103,18 @@ zh-CN	en	ja
 上次输出设备	Last output	前回の出力先
 音频接口	Output API	出力 API
 采样格式	Sample format	サンプル形式
+搜索艺术家	Search artists	アーティストを検索
+搜索专辑或艺术家	Search albums or artists	アルバムまたはアーティストを検索
+顺序播放	Play in order	順番に再生
+列表循环	Repeat all	全曲リピート
+单曲循环	Repeat one	1 曲リピート
+播放模式	Playback mode	再生モード
+跳转到指定时间	Go to time	指定時間に移動
+请输入曲长内的分:秒或时:分:秒	Use m:ss or h:mm:ss within the song	曲の長さ以内の分:秒または時:分:秒を入力
+最近添加	Recently added	最近追加した曲
+年份	Year	年
+艺术家 · 专辑	Artist · Album	アーティスト · アルバム
+专辑 · 音轨	Album · Track	アルバム · トラック
+碟号 · 音轨	Disc · Track	ディスク · トラック
+文件名	File name	ファイル名
+文件夹 · 歌曲名	Folder · Title	フォルダー · 曲名

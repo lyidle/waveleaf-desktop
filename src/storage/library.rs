@@ -98,6 +98,9 @@ pub struct Tags {
     /// First discovery time in Unix milliseconds, retained across metadata refreshes.
     pub added: u64,
     pub album_artist: String,
+    pub year: u16,
+    pub disc: u32,
+    pub number: u32,
     pub channels: u8,
     pub encoding: Encoding,
     pub unreadable: bool,
@@ -176,6 +179,9 @@ impl Track {
             if !artists.is_empty() {
                 tags.artist = artists;
             }
+            tags.year = tag.date().map_or(0, |date| date.year);
+            tags.disc = tag.disk().unwrap_or_default();
+            tags.number = tag.track().unwrap_or_default();
             tags.album_artist = credits(tag.get_strings(ItemKey::AlbumArtist));
             if let Some(album) = tag.album() {
                 tags.album = clean(&album);
@@ -554,6 +560,9 @@ mod tests {
         let mut data = silent_flac(64);
         let fields = [
             "TITLE=0",
+            "TRACKNUMBER=12",
+            "DISCNUMBER=2",
+            "DATE=2024-03-08",
             "ARTIST=River",
             "ARTIST=云泊",
             "ARTIST=RIVER",
@@ -574,6 +583,10 @@ mod tests {
             assert_eq!((tracks.len(), count, skipped), (1, pending, 0));
             let track = &tracks[0];
             assert_eq!(track.tags.title, "0");
+            assert_eq!(
+                (track.tags.disc, track.tags.number, track.tags.year),
+                (2, 12, 2024)
+            );
             assert_eq!(track.tags.artist, "River、云泊");
             assert_eq!(track.tags.album_artist, "Echo、南屿");
             assert!(track.search.contains("云泊") && track.search.contains("南屿"));

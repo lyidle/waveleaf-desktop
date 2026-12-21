@@ -27,6 +27,45 @@ mod windows {
         },
     };
 
+    // GPUI defers the requested placement of a hidden window until
+    // activation. Both lyric windows must be shown without activation.
+    // The requested coordinates are points on the *source* display.
+    pub(in crate::ui::player::desktop) fn place_hidden(
+        w: &Window,
+        bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+        scale: f32,
+    ) -> std::io::Result<()> {
+        let RawWindowHandle::Win32(h) = HasWindowHandle::window_handle(w)
+            .map_err(|_| std::io::Error::other("HWND"))?
+            .as_raw()
+        else {
+            return Err(std::io::Error::other("HWND"));
+        };
+        let hwnd = h.hwnd.get() as HWND;
+        let device = |v: gpui_kit::Pixels| (f32::from(v) * scale).round() as i32;
+        let mut rect = RECT::default();
+        let mut inner = RECT::default();
+        // SAFETY: hwnd is a live popup belonging to the calling UI thread.
+        // Never activate the popup or change a window outside this app.
+        unsafe {
+            if GetWindowRect(hwnd, &mut rect) == 0
+                || GetClientRect(hwnd, &mut inner) == 0
+                || SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    device(bounds.left()),
+                    device(bounds.top()),
+                    device(bounds.size.width) + rect.right - rect.left - inner.right,
+                    device(bounds.size.height) + rect.bottom - rect.top - inner.bottom,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                ) == 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn apply(w: &Window, next: Flags, previous: Option<Flags>) -> std::io::Result<()> {
         let RawWindowHandle::Win32(h) = HasWindowHandle::window_handle(w)
             .map_err(|_| std::io::Error::other("HWND"))?
@@ -242,6 +281,9 @@ mod windows {
 }
 #[cfg(windows)]
 pub(super) use windows::Watch;
+
+#[cfg(windows)]
+pub(super) use windows::place_hidden;
 
 pub(super) fn fit_height(w: &mut Window, height: gpui_kit::Pixels) {
     #[cfg(windows)]

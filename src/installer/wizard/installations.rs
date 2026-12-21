@@ -117,6 +117,7 @@ impl Wizard {
                                     tr("程序位置"),
                                     &entry.path,
                                     true,
+                                    None,
                                 ))
                                 .child(Self::open_directory(
                                     format!("open-installed-{index}"),

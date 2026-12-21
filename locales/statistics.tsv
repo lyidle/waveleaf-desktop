@@ -1,5 +1,5 @@
 zh-CN	en	ja
-今日听歌分布	Listening today	今日の時間帯別の再生
+24 小时播放分布	Listening by hour	時間帯別の再生
 总歌曲	Tracks	総曲数
 总时长	Total duration	総再生時間
 库大小	Library size	ライブラリ容量
@@ -15,3 +15,14 @@ zh-CN	en	ja
 暂无播放记录	No listening history	再生履歴がありません
 更新于 {0}	Updated {0}	{0} に更新
 刷新统计	Refresh statistics	統計を更新
+近7天	Last 7 days	過去7日間
+近30天	Last 30 days	過去30日間
+今年	This year	今年
+听歌记录	Listening history	再生履歴
+音乐格式分布	File formats	ファイル形式の内訳
+音质分布	Audio quality	音質の内訳
+高解析无损	Hi-Res lossless	ハイレゾ
+标准无损	Lossless	ロスレス
+高码率	High bitrate	高ビットレート
+其他音质	Other	その他
+其他格式	Other formats	その他の形式

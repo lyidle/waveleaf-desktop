@@ -22,7 +22,6 @@ impl Render for Region {
 }
 
 pub(super) struct Regions {
-    pub title: Entity<Region>,
     pub library: Entity<Region>,
     pub timeline: Entity<Region>,
     pub controls: Entity<Region>,
@@ -66,7 +65,6 @@ impl Regions {
             })
         };
         Self {
-            title: region(|s, _, cx| div().size_full().child(s.title_bar(cx))),
             library: region(Center::library_body),
             timeline: region(Center::timeline),
             controls: region(Center::controls),
@@ -100,10 +98,10 @@ impl Center {
             return;
         }
         App::notify(cx, self.regions.timeline.entity_id());
-        if self.regions.expansion > 0.
-            && self.detail.line_at(self.c.desktop.position(previous))
-                != self.detail.line_at(self.c.desktop.position(position))
-        {
+        if self.regions.expansion > 0. && previous / 1000 != position / 1000 {
+            App::notify(cx, self.regions.controls.entity_id());
+        }
+        if self.regions.expansion > 0. && self.lyric_changed(previous, position, true) {
             App::notify(cx, self.regions.details.entity_id());
         }
     }

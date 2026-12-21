@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(windows)]
+mod system;
 use gpui_kit::base::ElementExt;
 use std::path::PathBuf;
 pub(crate) fn dest() -> PathBuf {
@@ -117,12 +119,47 @@ pub(crate) fn screens() -> Result<()> {
     run(db, c);
     Ok(())
 }
+// Exercise real hourly, weekly and monthly buckets in the temporary QA
+// library. The tour never opens a configured profile.
+fn listening_sample(s: &mut Center) {
+    use chrono::{Duration, Local};
+    use std::sync::Arc;
+    let now = Local::now();
+    let history = Arc::make_mut(&mut s.c.listening);
+    let tracks = &s.library.tracks;
+    for n in (1..=58).rev() {
+        let date = now.date_naive() - Duration::days(n);
+        for (i, hour) in [8, 12, 18, 20, 21].into_iter().enumerate() {
+            if (n + i as i64) % 4 == 0 {
+                continue;
+            }
+            let Some(end) = date
+                .and_hms_opt(hour + (n % 3) as u32, 32, 0)
+                .and_then(|t| t.and_local_timezone(Local).earliest())
+            else {
+                continue;
+            };
+            let track = &tracks[(n as usize + 3 * i) % tracks.len()];
+            let ms =
+                (91000 + ((n as u64 * 971 + i as u64 * 13_571) % 125000)).min(track.tags.millis);
+            history.add_at(&track.path, ms, true, end);
+        }
+    }
+}
+
 pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
     let normal = size(px(1216.), px(780.));
     size_hidden(w, normal);
     let music = std::env::var_os("WAVELEAF_TEST_MUSIC")
         .map(PathBuf::from)
         .expect("set WAVELEAF_TEST_MUSIC");
+    #[cfg(windows)]
+    if std::env::args_os().any(|arg| arg == "--check-session") {
+        let view = cx.entity();
+        super::media::install(&view, w, cx);
+        system::check(w, music, cx);
+        return;
+    }
     cx.spawn_in(w, async move |view, cx| {
         cx.update(|_, cx| super::tray::capture(dest(), cx))
             .unwrap()
@@ -169,6 +206,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "albums",
             "album-sort",
             "statistics",
+            "stats-hover",
+            "format-chart",
+            "quality-chart",
+            "collapse-chart",
+            "range-week",
+            "range-month",
+            "range-year",
+            "range-all",
             "return-all",
             "queue-panel",
             "queue-close",
@@ -199,8 +244,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 "desktop-locked" | "desktop-unlocked" => view
                     .update(cx, |s, cx| {
                         let d = &mut s.c.desktop;
-                        d.always_bg = true;
-                        d.locked = name == "desktop-locked";
+                        assert_eq!(d.locked, name == "desktop-locked");
                         d.topmost = !d.locked;
                         d.mode = if d.locked { 2 } else { 1 };
                         d.layouts[1].size = 44;
@@ -211,12 +255,8 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     .unwrap(),
                 "output-flyout" | "flyout-away" => {
                     cx.update(|w, cx| {
-                        let target = if name == "output-flyout" {
-                            cx.global::<Positions>().0["devices"].center()
-                        } else {
-                            point(px(311.), px(90.))
-                        };
-                        w.simulate_mouse_move(target, cx);
+                        press(w, cx, "devices");
+                        w.simulate_mouse_move(point(px(311.), px(90.)), cx);
                     })
                     .unwrap();
                 }
@@ -255,6 +295,9 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 "artists" | "albums" | "statistics" | "return-all" | "track-details"
                 | "queue-panel" | "queue-close" | "lyric-panel" | "lyric-close" | "album-sort"
                 | "desk-settings" | "keys" | "storage" => {
+                    if name == "statistics" {
+                        view.update(cx, |s, _| listening_sample(s)).unwrap();
+                    }
                     let id = match name {
                         "artists" => "nav-3",
                         "albums" => "nav-4",
@@ -270,6 +313,16 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         _ => "close-player-panel",
                     };
                     cx.update(|w, cx| press(w, cx, id)).unwrap();
+                }
+                "stats-hover" => cx
+                    .update(|w, cx| {
+                        let b = cx.global::<Positions>().0["chart-hours"];
+                        w.simulate_mouse_move(b.center(), cx);
+                    })
+                    .unwrap(),
+                "format-chart" | "quality-chart" | "collapse-chart" | "range-week"
+                | "range-month" | "range-year" | "range-all" => {
+                    cx.update(|w, cx| press(w, cx, name)).unwrap()
                 }
                 "desk-layout" | "desk-palettes" | "activity" => view
                     .update(cx, |s, cx| {
@@ -304,11 +357,22 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 }
                 "autoplay" | "repeat-one" => {
                     if name == "repeat-one" {
-                        cx.update(|w, cx| press(w, cx, "repeat")).unwrap();
+                        cx.update(|w, cx| press(w, cx, "play-mode")).unwrap();
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(220))
+                            .await;
+                        cx.update(|w, cx| {
+                            w.draw(cx).clear(cx);
+                            press(w, cx, "mode-repeat-one");
+                        })
+                        .unwrap();
                     }
                     let request = view
                         .update(cx, |s, cx| {
-                            assert_eq!(s.c.repeat_one, name == "repeat-one");
+                            assert_eq!(
+                                s.c.play_mode == crate::domain::queue::PlayMode::RepeatOne,
+                                name == "repeat-one"
+                            );
                             if !s.transport.playing() {
                                 s.toggle_play(cx);
                             }
@@ -393,7 +457,13 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         "favorites" => "nav-1",
                         _ => "nav-0",
                     };
-                    cx.update(|w, cx| press(w, cx, id)).unwrap();
+                    cx.update(|w, cx| {
+                        if name == "all" {
+                            w.clear_notifications(cx);
+                        }
+                        press(w, cx, id)
+                    })
+                    .unwrap();
                 }
                 "resume" => {
                     cx.update(|w, cx| {
@@ -420,7 +490,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 "volume-zero" => {
                     cx.update(|w, cx| {
                         let b = cx.global::<Positions>().0["volume"];
-                        tap(w, cx, f32::from(b.left()) + 0.2, f32::from(b.center().y));
+                        tap(w, cx, f32::from(b.center().x), f32::from(b.bottom()) - 0.2);
                     })
                     .unwrap();
                 }
@@ -497,7 +567,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 })
                 .unwrap();
             }
-            for delay in if name == "library" || name == "playing" {
+            for delay in if matches!(
+                name,
+                "statistics" | "format-chart" | "quality-chart" | "stats-hover"
+            ) {
+                // Offscreen windows receive no compositor frames. Advance the plot's
+                // real entrance and hover transitions before capturing their final state.
+                vec![38; 24]
+            } else if name == "library" || name == "playing" {
                 vec![300, 390, 790, 600]
             } else {
                 vec![225, 365]
@@ -506,6 +583,12 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     .timer(Duration::from_millis(delay))
                     .await;
                 cx.update(|w, cx| {
+                    if matches!(
+                        name,
+                        "statistics" | "format-chart" | "quality-chart" | "stats-hover"
+                    ) {
+                        w.simulate_next_frame(cx);
+                    }
                     if name == "empty" || name == "compact" {
                         w.bounds_changed(cx);
                     }

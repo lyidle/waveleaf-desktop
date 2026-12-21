@@ -10,6 +10,35 @@ pub(super) mod statistics;
 mod tests;
 mod toolbar;
 
+/// Aggregate playback is elapsed time, not a calendar interval. Count whole
+/// 365-day years and 30-day months. Leave the year's final short span in days.
+fn time_span(ms: u64) -> String {
+    use std::fmt::Write as _;
+    let seconds = ms / 1000;
+    if seconds == 0 {
+        return "0S".into();
+    }
+    let days = seconds / 86_400;
+    let months = ((days % 365) / 30).min(11);
+    let mut text = String::new();
+    for (n, unit) in [
+        (days / 365, "Y"),
+        (months, "Mo"),
+        (days % 365 - months * 30, "D"),
+        (seconds / 3600 % 24, "H"),
+        (seconds / 60 % 60, "M"),
+        (seconds % 60, "S"),
+    ] {
+        if n > 0 {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            let _ = write!(text, "{n}{unit}");
+        }
+    }
+    text
+}
+
 impl Center {
     pub(super) fn empty_library(&self, cx: &mut Cx) -> Div {
         let i = self.i;
@@ -111,7 +140,7 @@ impl Center {
         let count = lib.visible.len();
         let heading = self.collection_heading(width, cx);
         let toolbar = self.collection_tools(cx);
-        let mut center = col()
+        let center = col()
             .flex_1()
             .min_w_0()
             .h_full()
@@ -127,7 +156,7 @@ impl Center {
                     .child(toolbar),
             );
         if lib.scope.group_list() {
-            return center.child(self.group_list(pad, cx));
+            return center.child(self.group_list(width, pad, cx));
         }
         if count == 0 {
             let (icon, hint) = if !lib.query.is_empty() {
@@ -154,12 +183,12 @@ impl Center {
         }
         let right = pad - 10.;
         let album = width - navigation::WIDTH >= 588.;
-        let header = self.columns(album, cx);
+        let layout = reorder::Cards::songs(album);
         let view = cx.entity();
         let list = uniform_list("songs", count, move |range, w, cx| {
             view.update(cx, |s, cx| {
                 range
-                    .filter_map(|row| s.sortable_row(row, album, w, cx))
+                    .filter_map(|row| s.sortable_row(row, layout, w, cx))
                     .collect::<Vec<_>>()
             })
         })
@@ -171,10 +200,11 @@ impl Center {
                     .relative()
                     .min_h_0()
                     .overflow_hidden()
-                    .py(px(pad - 10.))
+                    .py(px(5.))
                     .pl(px(pad - 10.))
                     .pr(px(right))
                     .child(list),
+                layout,
                 cx,
             ),
             "track-scroll",
@@ -182,61 +212,8 @@ impl Center {
             i,
         )
         .child(self.navigation(cx));
-        center = center.child(div().ml(px(pad - 10.)).mr(px(right)).child(header));
         center.child(self.with_index_preview(body))
     }
-    fn columns(&self, album: bool, cx: &Cx) -> Div {
-        let i = self.i;
-        let column = |sort: Sort, caption: &'static str| {
-            let selected = self.library.sort == sort;
-            let fg = if selected { i.accent } else { i.sub };
-            let mut item = row()
-                .id(SharedString::from(format!("sort-{sort:?}")))
-                .gap(px(4.))
-                .h_full()
-                .cursor_pointer()
-                .child(text(caption, 13., fg))
-                .on_click(cx.listener(move |s, _, _, cx| s.sort_by(sort, cx)));
-            if selected {
-                item = item.child(glyph(
-                    if self.library.desc {
-                        "arrow-down"
-                    } else {
-                        "arrow-up"
-                    },
-                    12.,
-                    fg,
-                ));
-            }
-            item
-        };
-        let mut d = row()
-            .pl(px(6.))
-            .pr(px(38.))
-            .gap(px(9.))
-            .h(px(37.))
-            .flex_shrink_0()
-            .w_full()
-            .border_b_1()
-            .border_color(rgb(i.border))
-            .child(text("#", 13., i.sub).text_center().w(px(29.)))
-            .child(
-                row()
-                    .min_w_0()
-                    .flex_1()
-                    .gap(px(5.))
-                    .h_full()
-                    .child(column(Sort::Title, tr("歌曲")))
-                    .child(text("/", 13., i.sub))
-                    .child(column(Sort::Artist, tr("艺术家名"))),
-            );
-        if album {
-            d = d.child(column(Sort::Album, tr("专辑名")).w(relative(0.255)));
-        }
-        d.child(div().w(px(28.)))
-            .child(column(Sort::Duration, tr("时长")).w(px(63.)).justify_end())
-    }
-
     fn song(&mut self, row_id: usize, index: usize, album: bool, cx: &mut Cx) -> Div {
         let i = self.i;
         // A fast sweep crosses hundreds of albums. Only request covers for

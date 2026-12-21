@@ -20,22 +20,6 @@ struct Report {
 }
 const TITLE: &str = "听澜";
 
-/// Deliver reports on the UI thread even when the player is in the tray.
-/// A success notification or page change must not replace a pending error.
-pub(super) fn channel(cx: &mut App) -> Option<async_channel::Sender<String>> {
-    if crate::incident::silent() || cx.is_test() {
-        return None;
-    }
-    let (tx, rx) = async_channel::bounded(8);
-    cx.spawn(async move |cx| {
-        while let Ok(text) = rx.recv().await {
-            cx.update(|cx| show(text, cx));
-        }
-    })
-    .detach();
-    Some(tx)
-}
-
 pub(super) fn interrupted(cx: &mut App) {
     show(
         tr("上次运行未正常结束，可能发生了强制退出或断电。可在「存储与迁移」中导出日志。")

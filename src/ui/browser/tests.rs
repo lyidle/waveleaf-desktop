@@ -29,7 +29,7 @@ fn library_navigation(cx: &mut TestAppContext) {
                 });
                 s.library.tracks.push(track);
             }
-            s.library.rebuild_collections(&s.c);
+            s.library.rebuild_collections();
             s.library.filter(&s.c, true);
             s.transport.current = Some(5000);
             s
@@ -136,11 +136,23 @@ fn library_navigation(cx: &mut TestAppContext) {
         s.library.filter(&s.c, true);
         assert!(s.library.visible.iter().copied().eq((0..28).rev()));
         assert!(s.library.sections.is_some());
-        s.sort_by(Sort::Title, cx);
+        s.choose_sort(
+            crate::domain::catalog::Rule {
+                sort: Sort::Title,
+                descending: false,
+            },
+            cx,
+        );
         assert_eq!(s.library.sections.as_ref().unwrap().marks[0].label, "0");
-        s.sort_by(Sort::Title, cx);
+        s.choose_sort(
+            crate::domain::catalog::Rule {
+                sort: Sort::Title,
+                descending: true,
+            },
+            cx,
+        );
         assert_eq!(s.library.sections.as_ref().unwrap().marks[0].label, "#");
-        s.sort_by(Sort::Title, cx);
+        s.choose_sort(Default::default(), cx);
         assert!(s.library.sections.is_some());
         assert!(s.library.visible.iter().copied().eq((0..28).rev()));
         s.library.query = "absent".into();
@@ -196,7 +208,7 @@ fn custom_drag_reverses_live_then_persists_in_each_scope(cx: &mut TestAppContext
                     search: String::new(),
                 });
             }
-            s.library.rebuild_collections(&s.c);
+            s.library.rebuild_collections();
             s.library.filter(&s.c, true);
             s
         });
@@ -224,24 +236,31 @@ fn custom_drag_reverses_live_then_persists_in_each_scope(cx: &mut TestAppContext
     ] {
         view.update_in(cx, |s, w, cx| {
             s.select_scope(scope, w, cx);
-            s.sort_by(Sort::Custom, cx);
+            s.choose_sort(
+                crate::domain::catalog::Rule {
+                    sort: Sort::Custom,
+                    descending: false,
+                },
+                cx,
+            );
         });
         cx.run_until_parked();
         let mut expected = view.read_with(cx, rows);
         assert_eq!(expected.len(), 18);
-        let (area, step) = view.read_with(cx, |s, _| {
-            let list = s.library.scroll.0.borrow();
-            (
-                list.base_handle.bounds(),
-                list.last_item_size.unwrap().contents.height / 18.,
-            )
+        let cells = [
+            "reorder-slot-0",
+            "reorder-slot-1",
+            "reorder-slot-2",
+            "reorder-slot-3",
+            "reorder-slot-4",
+        ]
+        .map(|id| {
+            cx.debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing {id} in {scope:?}"))
         });
-        let at = |row: usize| {
-            point(
-                area.left() + px(161.),
-                area.top() + step * (row as f32 + 0.5),
-            )
-        };
+        let step = cells[0].size.height;
+        let points = cells.map(|b| point(b.center().x, b.bottom() - px(22.)));
+        let at = |slot: usize| points[slot];
         let start = at(1);
         use crate::ui::flip::FRAME;
         let frame = std::time::Instant::now();
@@ -265,6 +284,11 @@ fn custom_drag_reverses_live_then_persists_in_each_scope(cx: &mut TestAppContext
                 assert_eq!(s.library.flip.slots(), Some((1, dest)), "{scope:?}");
                 assert_eq!(s.library.flip.projected(dest), 1);
             });
+            let preview = cx.debug_bounds("reorder-preview").unwrap();
+            let gap = cx.debug_bounds("reorder-placeholder").unwrap();
+            assert!(gap.contains(&at(dest)), "{scope:?} {gap:?} {:?}", at(dest));
+            assert!((cells[1].size.width - preview.size.width).abs() < px(1.));
+            assert!((cells[1].size.height - preview.size.height).abs() < px(1.));
             assert_eq!(view.read_with(cx, rows), expected);
             if let Some(initial) = original {
                 let y = cx.debug_bounds("song-2").unwrap().top();

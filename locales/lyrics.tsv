@@ -25,14 +25,17 @@ zh-CN	en	ja
 减少	Decrease	減らす
 增加	Increase	増やす
 锁定位置并启用鼠标穿透	Lock position and pass clicks through	位置を固定してクリックを透過
-歌词跟随播放进度，锁定后可在此处解锁。	Lyrics follow playback. Return here to unlock the window.	歌詞は再生に同期します。ロックはここで解除できます。
+将鼠标移至歌词顶部中央，即可解除锁定。	Move to the top center of the lyrics to unlock them.	歌詞の上部中央にカーソルを合わせてロックを解除できます。
 窗口与同步	Window & sync	ウインドウと同期
 排版与字体	Layout & font	レイアウトとフォント
 灯火落在水面上	City lights rest on the water	水面に灯りが揺れる
 晚风掠过安静的湖岸	A breeze stirs the quiet shore	静かな湖畔を夜風が渡る
 窗口行为	Window behavior	ウインドウの動作
 窗口置顶	Keep on top	常に手前に表示
-始终显示阴影背景	Always show shaded background	背景の影を常に表示
+歌词背景	Lyrics background	歌詞の背景
+背景透明度（%）	Background transparency (%)	背景の透明度（%）
+未锁定时，移入歌词区域显示背景和播放按钮。	When unlocked, hover over the lyrics to show the background and playback controls.	ロック解除中は、歌詞にカーソルを合わせると背景と再生ボタンが表示されます。
+解除锁定	Unlock	ロックを解除
 全屏时自动隐藏	Hide in full screen	フルスクリーン時に隠す
 暂停时自动隐藏	Hide when paused	一時停止時に隠す
 逐字效果	Word highlighting	文字ごとに色を変える
