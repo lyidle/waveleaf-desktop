@@ -283,7 +283,7 @@ pub fn show(remove: bool) -> Result<()> {
                                     s.show_installations(Vec::new(), w, cx);
                                     s.submit(w, cx);
                                 } else if name == "options" {
-                                    assert_eq!(s.spec.desktop, cfg!(windows));
+                                    assert!(s.spec.desktop);
                                     assert_eq!(s.spec.menu, cfg!(windows));
                                     s.submit(w, cx);
                                 } else if name == "integration" {
@@ -382,39 +382,34 @@ impl Wizard {
             .child(self.editor(Slot::Program, i, cx))
             .child(self.editor(Slot::Data, i, cx))
             .child(div().w_full().h(px(1.)).bg(rgb(i.border)));
-        if cfg!(windows) {
-            let mut items = row().gap(px(22.));
-            for (desktop, name, on) in [
-                (true, tr("桌面快捷方式"), self.spec.desktop),
-                (false, tr("开始菜单"), self.spec.menu),
-            ] {
-                items = items.child(
-                    hit(format!("shortcut-{desktop}"), i)
-                        .tab_index(0)
-                        .focus_visible(move |v| v.bg(rgb(i.tint)))
-                        .px(px(4.))
-                        .h(px(31.))
-                        .gap(px(8.))
-                        .child(switch(on, i))
-                        .child(label(name, 15., i.ink))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            if desktop {
-                                s.spec.desktop = !s.spec.desktop;
-                            } else {
-                                s.spec.menu = !s.spec.menu;
-                            }
-                            cx.notify();
-                        })),
-                );
+        let mut items = row().gap(px(22.));
+        for (desktop, name, on) in [
+            (true, tr("桌面快捷方式"), self.spec.desktop),
+            (false, tr("开始菜单"), self.spec.menu),
+        ] {
+            if !desktop && !cfg!(windows) {
+                continue;
             }
-            card = card.child(items);
-        } else {
-            card = card.child(label(
-                tr("仅为当前用户安装。可在下一步选择音乐文件夹。"),
-                14.,
-                i.sub,
-            ));
+            items = items.child(
+                hit(format!("shortcut-{desktop}"), i)
+                    .tab_index(0)
+                    .focus_visible(move |v| v.bg(rgb(i.tint)))
+                    .px(px(4.))
+                    .h(px(31.))
+                    .gap(px(8.))
+                    .child(switch(on, i))
+                    .child(label(name, 15., i.ink))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if desktop {
+                            s.spec.desktop = !s.spec.desktop;
+                        } else {
+                            s.spec.menu = !s.spec.menu;
+                        }
+                        cx.notify();
+                    })),
+            );
         }
+        card = card.child(items);
         card
     }
     fn integration(&self, i: Ink, cx: &Cx) -> Div {

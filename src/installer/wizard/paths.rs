@@ -388,6 +388,13 @@ mod tests {
                     assert_eq!((s.spec.desktop, s.spec.menu), expected)
                 });
             }
+        } else {
+            view.read_with(cx, |s, _| assert!(s.spec.desktop && !s.spec.menu));
+            assert!(cx.debug_bounds("shortcut-false").is_none());
+            let b = cx.debug_bounds("shortcut-true").unwrap();
+            cx.simulate_click(b.center(), Default::default());
+            cx.run_until_parked();
+            view.read_with(cx, |s, _| assert!(!s.spec.desktop && !s.spec.menu));
         }
         let paste = if cfg!(target_os = "macos") {
             "cmd-a cmd-v"

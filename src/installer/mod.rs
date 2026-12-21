@@ -10,6 +10,8 @@ mod launch;
 #[cfg(any(target_os = "macos", test))]
 mod mac_bundle;
 #[cfg(any(target_os = "macos", test))]
+mod mac_desktop;
+#[cfg(any(target_os = "macos", test))]
 mod mac_install;
 #[cfg(test)]
 mod mac_launch;
@@ -43,6 +45,8 @@ pub struct Install {
 }
 #[derive(PartialEq, Serialize, Deserialize, Debug)]
 struct Receipt {
+    #[cfg(target_os = "macos")]
+    desktop_id: Option<mac_desktop::LinkId>,
     app: String,
     version: String,
     spec: Install,
@@ -105,7 +109,7 @@ impl Install {
         Self {
             dir,
             data: None,
-            desktop: cfg!(windows),
+            desktop: true,
             menu: cfg!(windows),
         }
     }
@@ -175,9 +179,9 @@ pub(super) fn installed_location(home: &Path) -> Result<Option<storage::Location
 mod tests {
     use super::*;
     #[test]
-    fn new_install_defaults_to_both_windows_shortcuts() -> Result<()> {
+    fn new_install_defaults_to_desktop_and_windows_start_menu() -> Result<()> {
         let spec = Install::suggested()?;
-        assert_eq!((spec.desktop, spec.menu), (cfg!(windows), cfg!(windows)));
+        assert_eq!((spec.desktop, spec.menu), (true, cfg!(windows)));
         Ok(())
     }
 

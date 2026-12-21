@@ -15,7 +15,7 @@ impl Wizard {
         let system = if cfg!(windows) {
             tr("快捷方式、登录启动和卸载登记")
         } else {
-            tr("当前用户的登录启动项")
+            tr("桌面快捷方式和登录启动")
         };
         let option = |id: &'static str, title: &'static str, detail: &'static str| {
             Checkbox::new(id)

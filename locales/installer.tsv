@@ -36,9 +36,10 @@ zh-CN	en	ja
 选择已有的听澜数据目录，或选择父文件夹创建 Waveleaf Data	Choose an existing Waveleaf data folder or a parent folder for a new Waveleaf Data folder	既存のウェーブリーフのデータフォルダー、または Waveleaf Data を作成する親フォルダーを選択
 安装目录中检测到便携版，请将两者分开放置并恢复原安装文件	The portable version is in the installation folder. Move it to a separate folder and restore the original installation files.	インストール先にポータブル版があります。別のフォルダーに移し、元のインストールファイルを復元してください。
 选择父文件夹，将创建 Waveleaf	Choose a parent folder for the new Waveleaf folder	Waveleaf フォルダーを作成する場所を選択
+无法创建桌面快捷方式。请检查桌面权限和同名项目，或关闭选项后重试。	Cannot create a desktop shortcut. Check permissions and existing items, or turn off the shortcut and try again.	デスクトップにショートカットを作成できません。権限と同名の項目を確認するか、オプションをオフにして再試行してください。
+无法移除桌面快捷方式。请检查桌面权限后重试。	Cannot remove the desktop shortcut. Check desktop access and try again.	デスクトップのショートカットを削除できません。アクセス権を確認して再試行してください。
 桌面快捷方式	Desktop shortcut	デスクトップショートカット
 开始菜单	Start menu	スタートメニュー
-仅为当前用户安装。可在下一步选择音乐文件夹。	Installs only for you. You can choose a music folder in the next step.	このユーザー専用です。次に音楽フォルダーを選択できます。
 移除文件夹	Remove folder	フォルダーを外す
 暂不添加	Skip for now	後で追加
 外观模式	Appearance	外観モード
@@ -99,7 +100,7 @@ zh-CN	en	ja
 音乐文件夹	Music folder	音楽フォルダー
 主程序和卸载工具	Waveleaf and its uninstaller	アプリ本体とアンインストーラー
 快捷方式、登录启动和卸载登记	Shortcuts, login items and uninstall registration	ショートカット、ログイン項目、アンインストール登録
-当前用户的登录启动项	Login item for this user	現在のユーザーのログイン項目
+桌面快捷方式和登录启动	Desktop shortcut and login item	デスクトップショートカットとログイン時の起動
 设置、收藏、播放记录和音乐索引	Settings, favorites, play history and music index	設定、お気に入り、再生履歴、音楽インデックス
 音乐、歌词和封面会保留。	Music, lyrics and cover art will be kept.	音楽、歌詞、カバー画像は残ります。
 音乐、歌词和封面会保留。删除的应用数据无法恢复。	Music, lyrics and covers will be kept. Deleted app data can’t be recovered.	音楽、歌詞、カバー画像は残ります。削除したアプリデータは復元できません。
