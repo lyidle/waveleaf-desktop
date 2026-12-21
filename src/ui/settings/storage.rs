@@ -9,6 +9,7 @@ use crate::{
 pub(in crate::ui) struct Space {
     pub(in crate::ui) usage: Option<database::Usage>,
     pub(in crate::ui) working: bool,
+    pub(in crate::ui) pending_scan: bool,
 }
 
 impl Center {
@@ -186,6 +187,9 @@ impl Center {
                         }
                         .into(),
                     ),
+                }
+                if std::mem::take(&mut s.space.pending_scan) {
+                    s.scan(cx)
                 }
                 if s.page == Page::Storage && s.storage_tab == 2 {
                     s.load_diagnostics(cx)

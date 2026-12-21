@@ -58,6 +58,9 @@ impl Center {
         self.library.input.update(cx, |v, cx| {
             v.set_placeholder(self.library.search_hint(), w, cx)
         });
+        self.recorder
+            .filter
+            .update(cx, |v, cx| v.set_placeholder(tr("搜索命令或快捷键"), w, cx));
         self.studio.translate(w, cx);
     }
     pub(super) fn title_bar(&self, cx: &Cx) -> TitleBar {

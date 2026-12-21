@@ -21,6 +21,7 @@ pub enum IndexMode {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    pub eq: std::sync::Arc<super::equalizer::Equalizer>,
     pub index_mode: IndexMode,
     pub player_style: super::lyrics::PlayerStyle,
     pub desktop: super::lyrics::Desktop,
@@ -46,6 +47,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            eq: Default::default(),
             index_mode: IndexMode::Demand,
             player_style: Default::default(),
             desktop: Default::default(),
@@ -84,6 +86,7 @@ impl Config {
             .then(|| crate::platform::login::identity(exe));
     }
     pub fn validate(&self) -> Result<()> {
+        self.eq.validate()?;
         self.catalog.validate()?;
         self.desktop.validate()?;
         ensure!(self.player_style.valid(), tr("歌词样式超出范围"));

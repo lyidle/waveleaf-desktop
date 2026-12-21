@@ -30,6 +30,7 @@ const routes = [
     ['底栏、封面与歌词', 'src/ui/player.rs:player', 'src/ui/artwork.rs:artwork', 'src/ui/player/lyrics.rs:read'],
     ['底栏浮层与固定状态', 'src/ui/player/bar.rs:player_pointer', 'src/ui/player/bar.rs:flyout', 'src/ui/player/bar.rs:toggle_queue'],
     ['桌面歌词与排版预览', 'src/domain/lyrics.rs', 'src/ui/settings/captions.rs:desktop_settings', 'src/ui/player/desktop.rs:toggle_desktop', 'src/ui/player/desktop/native.rs', 'src/ui/player/desktop/paint.rs:caption'],
+    ['均衡器与输出绑定','src/domain/equalizer.rs:chain_for','src/audio/tone.rs:calculate','src/audio/tone.rs:attach','src/audio/tone/tests.rs','src/ui/player/bar/equalizer.rs:eq_body','src/ui/player/bar/equalizer/plot.rs','src/ui/player/bar/equalizer/profiles.rs','src/storage/profile.rs:save_equalizer'],
     ['音频设备与重连', 'src/audio/output.rs:devices', 'src/audio/output.rs:resume', 'src/audio/meter.rs:current', 'src/audio/mod.rs:failed_seek'],
     ['歌曲编号、添加时间与收听统计','src/storage/database.rs:write','src/storage/profile.rs:load','src/storage/profile.rs:move_paths','src/storage/profile.rs:counts','src/storage/profile.rs:moves_remap_order_favorites_and_statistics_in_one_commit'],
     ['空间管理与缓存释放','src/ui/settings/storage.rs:space_panel','src/ui/settings/storage.rs:manage_storage','src/storage/database.rs:measure','src/storage/database.rs:clear_metadata'],

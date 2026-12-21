@@ -29,7 +29,8 @@ pub(super) struct Transport {
     // Cancel reception before dropping the command sender. A detached
     // receiver could be woken by the worker after the last window closed.
     _events: Task<()>,
-    audio: Audio,
+    pub(super) audio: Audio,
+    pub(super) device_unique: bool,
     pub devices: Option<crate::audio::Devices>,
     pub device_name: String,
     pub output_rate: u32,
@@ -67,6 +68,7 @@ impl Transport {
             audio,
             devices: None,
             device_name: String::new(),
+            device_unique: false,
             output_rate: 0,
             output_channels: 0,
             output_format: None,
@@ -264,6 +266,33 @@ impl Center {
             }
         }
     }
+    pub(super) fn output_key(&self) -> (&str, bool) {
+        let t = &self.transport;
+        if !t.device_name.is_empty() {
+            return (&t.device_name, t.device_unique);
+        }
+        if let Some(devices) = &t.devices {
+            let name = if self.c.output.is_empty() {
+                &devices.default
+            } else {
+                &self.c.output
+            };
+            return (name, devices.unique.contains(name));
+        }
+        (&self.c.output, false)
+    }
+    pub(super) fn follow_output(&mut self, changed: bool) {
+        let (name, unique) = self.output_key();
+        if name.is_empty() {
+            return;
+        }
+        let key = unique.then(|| name.to_owned());
+        if key != self.c.eq.session.device || (changed && key.is_none()) {
+            std::sync::Arc::make_mut(&mut self.c.eq).route(key, changed);
+            self.transport.audio.equalize(self.c.eq.clone(), false);
+            self.save();
+        }
+    }
     fn on_audio(&mut self, event: Event, cx: &mut Cx) {
         if event.id != self.transport.request
             && !matches!(&event.state, State::Devices(_) | State::Selected(_))
@@ -272,13 +301,20 @@ impl Center {
         }
         let t = &mut self.transport;
         match event.state {
-            State::Devices(devices) => t.devices = Some(devices),
+            State::Devices(devices) => {
+                t.devices = Some(devices);
+                if t.device_name.is_empty() {
+                    self.follow_output(false);
+                }
+            }
             State::Selected(Ok(name)) => {
                 if name != self.c.output {
                     let mut next = self.c.clone();
                     next.output = name;
                     if !self.commit(next) {
                         self.transport.select_device(self.c.output.clone());
+                    } else if self.transport.device_name.is_empty() {
+                        self.follow_output(true);
                     }
                 }
             }
@@ -298,6 +334,7 @@ impl Center {
             }
             State::Route {
                 name,
+                unique,
                 muted,
                 rate,
                 channels,
@@ -306,8 +343,11 @@ impl Center {
                 t.output_format = Some(format);
                 t.output_rate = rate;
                 t.output_channels = channels;
+                let changed = !t.device_name.is_empty() && t.device_name != name;
+                t.device_unique = unique;
                 t.device_name = name;
                 t.system_muted = muted.unwrap_or(false);
+                self.follow_output(changed);
             }
             State::Ready { duration, paused } => {
                 if let Some(idx) = t.current

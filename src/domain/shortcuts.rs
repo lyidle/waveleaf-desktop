@@ -12,6 +12,7 @@ pub enum Cmd {
     PrevGlobal,
     NextGlobal,
     Lyrics,
+    LockLyrics,
     Play,
     Previous,
     Next,
@@ -19,6 +20,14 @@ pub enum Cmd {
     Softer,
     Mute,
     Queue,
+    Equalizer,
+    EnableEq,
+    Output,
+    Favorite,
+    Cycle,
+    Playlist,
+    AddRoot,
+    Rescan,
     Detail,
     Find,
     Settings,
@@ -31,6 +40,7 @@ impl Cmd {
         Self::PrevGlobal,
         Self::NextGlobal,
         Self::Lyrics,
+        Self::LockLyrics,
         Self::Play,
         Self::Previous,
         Self::Next,
@@ -38,6 +48,14 @@ impl Cmd {
         Self::Softer,
         Self::Mute,
         Self::Queue,
+        Self::Equalizer,
+        Self::EnableEq,
+        Self::Output,
+        Self::Favorite,
+        Self::Cycle,
+        Self::Playlist,
+        Self::AddRoot,
+        Self::Rescan,
         Self::Detail,
         Self::Find,
         Self::Settings,
@@ -56,6 +74,7 @@ impl Cmd {
             Self::PrevGlobal => "上一首",
             Self::NextGlobal => "下一首",
             Self::Lyrics => "显示或隐藏桌面歌词",
+            Self::LockLyrics => "锁定或解锁桌面歌词",
             Self::Play => "播放或暂停",
             Self::Previous => "上一首",
             Self::Next => "下一首",
@@ -63,6 +82,14 @@ impl Cmd {
             Self::Softer => "减小音量",
             Self::Mute => "静音或取消静音",
             Self::Queue => "播放队列",
+            Self::Equalizer => "均衡器",
+            Self::EnableEq => "开启或关闭均衡器",
+            Self::Output => "播放设备",
+            Self::Favorite => "收藏或取消收藏",
+            Self::Cycle => "切换播放模式",
+            Self::Playlist => "新建歌单",
+            Self::AddRoot => "添加文件夹",
+            Self::Rescan => "重新扫描",
             Self::Detail => "播放详情",
             Self::Find => "搜索音乐",
             Self::Settings => "设置",
@@ -99,6 +126,13 @@ impl Cmd {
                     "Ctrl + Alt + Right"
                 }
             }
+            Self::LockLyrics => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + Shift + D"
+                } else {
+                    "Ctrl + Shift + D"
+                }
+            }
             Self::Lyrics => {
                 if cfg!(target_os = "macos") {
                     "Ctrl + Shift + D"
@@ -116,6 +150,62 @@ impl Cmd {
                     "Cmd + Shift + M"
                 } else {
                     "Ctrl + M"
+                }
+            }
+            Self::Equalizer => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + E"
+                } else {
+                    "Ctrl + E"
+                }
+            }
+            Self::EnableEq => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + Shift + E"
+                } else {
+                    "Ctrl + Shift + E"
+                }
+            }
+            Self::Output => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + D"
+                } else {
+                    "Ctrl + D"
+                }
+            }
+            Self::Favorite => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + Shift + F"
+                } else {
+                    "Ctrl + Shift + F"
+                }
+            }
+            Self::Cycle => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + Shift + P"
+                } else {
+                    "Ctrl + Shift + P"
+                }
+            }
+            Self::Playlist => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + Shift + N"
+                } else {
+                    "Ctrl + Shift + N"
+                }
+            }
+            Self::AddRoot => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + O"
+                } else {
+                    "Ctrl + O"
+                }
+            }
+            Self::Rescan => {
+                if cfg!(target_os = "macos") {
+                    "Cmd + R"
+                } else {
+                    "Ctrl + R"
                 }
             }
             Self::Queue => {

@@ -219,6 +219,7 @@ impl Center {
         })
         .detach();
         let transport = Transport::new(c.output.clone(), cx);
+        transport.audio.equalize(c.eq.clone(), false);
         let profile = Self::profile_input(&db.root, w, cx);
         let mut s = Self {
             db,
@@ -228,7 +229,7 @@ impl Center {
             i,
             studio,
             reveal: None,
-            recorder: Default::default(),
+            recorder: shortcuts::Recorder::new(w, cx),
             notice: None,
             library: Library::new(w, cx),
             selection: Default::default(),
@@ -307,7 +308,7 @@ impl Center {
             self.log_read = None;
         }
         self.license = None;
-        self.recorder.active = None;
+        self.recorder.cancel();
         self.page = page;
         self.focus.focus(w, cx);
         cx.notify();
@@ -412,6 +413,20 @@ mod tests {
             cx.update(|w, cx| assert!(!w.has_active_dialog(cx)));
         };
         let keys = |cx: &mut VisualTestContext| cx.update(|_, cx| view.read(cx).c.keys.clone());
+        click(cx, "test-Play");
+        cx.simulate_keystrokes("space");
+        assert_eq!(
+            cx.update(|_, cx| view.read(cx).recorder.matched),
+            Some((Cmd::Play, true))
+        );
+        assert_eq!(keys(cx), Bindings::default());
+        click(cx, "test-Play");
+        cx.simulate_keystrokes("ctrl-e");
+        assert_eq!(
+            cx.update(|_, cx| view.read(cx).recorder.matched),
+            Some((Cmd::Play, false))
+        );
+        assert_eq!(keys(cx), Bindings::default());
         click(cx, "bind-Play");
         click(cx, "clear-keys");
         confirm(cx, "escape");

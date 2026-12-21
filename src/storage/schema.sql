@@ -3,6 +3,11 @@ PRAGMA user_version = 1;
 
 -- The preferences table contains individual settings, never library data.
 CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+-- Exclude correction profiles, listening curves and device bindings from
+-- every tag reset. One row per named profile for independent updates.
+CREATE TABLE eq_presets (name TEXT PRIMARY KEY, curve TEXT NOT NULL) STRICT;
+CREATE TABLE eq_headphones (name TEXT PRIMARY KEY, curve TEXT NOT NULL) STRICT;
+CREATE TABLE eq_devices (name TEXT PRIMARY KEY, chain TEXT NOT NULL) STRICT;
 CREATE TABLE roots (position INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE) STRICT;
 -- Paths can be offline, removed from a scan, or renamed. The key and the
 -- first scan date are independent of the replaceable tag cache.

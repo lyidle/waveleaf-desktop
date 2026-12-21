@@ -279,7 +279,11 @@ impl Center {
         cx.notify()
     }
     pub(super) fn scan_tags(&mut self, force: bool, cx: &mut Cx) {
-        if self.selection.working() || self.space.working {
+        if self.space.working {
+            self.space.pending_scan = true;
+            return;
+        }
+        if self.selection.working() {
             return;
         }
         self.selection.reset();

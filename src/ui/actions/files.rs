@@ -108,7 +108,7 @@ impl Center {
         w: &mut Window,
         cx: &mut Cx,
     ) {
-        if self.selection.working() || self.library.busy {
+        if self.selection.working() || self.library.busy || self.space.working {
             return;
         }
         let sources: Vec<_> = ids
@@ -191,7 +191,7 @@ impl Center {
         );
     }
     fn start_batch(&mut self, operation: Operation, sources: Vec<Source>, cx: &mut Cx) {
-        if self.selection.working() || self.library.busy {
+        if self.selection.working() || self.library.busy || self.space.working {
             return;
         }
         let roots = self.c.roots.clone();

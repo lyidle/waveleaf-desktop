@@ -80,6 +80,7 @@ impl Center {
         ensure!(
             !(self.selection.working()
                 || self.setting_busy
+                || self.space.working
                 || (part == Part::All && self.library.busy)),
             tr("正在处理数据，请稍后重试")
         );
@@ -92,7 +93,20 @@ impl Center {
         let output = std::mem::replace(&mut next.output, self.c.output.clone());
         let lang = next.language;
         let changed = lang != self.c.language;
+        let index_changed = next.index_mode != self.c.index_mode;
         self.replace_config(next, cx)?;
+        if matches!(part, Part::All | Part::Equalizer) {
+            self.follow_output(false);
+            self.transport.audio.equalize(self.c.eq.clone(), false);
+        }
+        if index_changed && part != Part::All {
+            for song in &mut self.library.tracks {
+                song.search = String::new();
+            }
+            if self.c.index_mode == crate::domain::config::IndexMode::Auto {
+                self.scan(cx)
+            }
+        }
         if changed {
             self.translate(w, cx);
         }
@@ -175,6 +189,12 @@ impl Center {
                         "keyboard",
                         tr("快捷键"),
                         tr("包含应用内和全局快捷键。"),
+                    ),
+                    (
+                        Some(Part::Equalizer),
+                        "sliders-horizontal",
+                        tr("均衡器"),
+                        tr("包含调音曲线、耳机校正与输出设备绑定。"),
                     ),
                     (
                         Some(Part::Desktop),

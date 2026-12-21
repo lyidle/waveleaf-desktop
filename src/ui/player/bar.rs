@@ -4,6 +4,7 @@ use gpui_kit::base::ElementExt;
 use motion::Motion;
 use std::time::Duration;
 use std::{cell::Cell, rc::Rc};
+mod equalizer;
 type HitArea = Rc<Cell<Bounds<Pixels>>>;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -13,10 +14,12 @@ enum Tool {
     Output,
     Queue,
     Style,
+    Tone,
 }
 #[derive(Default)]
 pub(in crate::ui) struct Bar {
     current: Tool,
+    eq: equalizer::Panel,
     open: Motion,
     hidden: Motion,
     leave: Option<Task<()>>,
@@ -35,6 +38,7 @@ impl Bar {
     }
     pub(in crate::ui) fn dismiss(&mut self) -> bool {
         self.leave = None;
+        self.eq.cancel();
         let was = self.open.target();
         self.open.set(false);
         was
@@ -55,10 +59,11 @@ impl Center {
         if self.bar.open.target() && self.bar.current == tool {
             return;
         }
+        self.bar.eq.cancel();
         self.bar.current = tool;
         self.bar.open.set(true);
         match tool {
-            Tool::Output => self.transport.refresh_devices(),
+            Tool::Tone | Tool::Output => self.transport.refresh_devices(),
             Tool::Queue => self
                 .bar
                 .queue
@@ -73,6 +78,21 @@ impl Center {
             cx.notify();
         } else {
             self.open_tool(tool, cx);
+        }
+    }
+    pub(in crate::ui) fn eq_input(&self, w: &Window, cx: &App) -> bool {
+        self.bar.open.target()
+            && self.bar.current == Tool::Tone
+            && self.bar.eq.search_focused(w, cx)
+    }
+    pub(in crate::ui) fn toggle_output(&mut self, cx: &mut Cx) {
+        if self.page == Page::Library && self.transport.current.is_some() {
+            self.toggle_tool(Tool::Output, cx)
+        }
+    }
+    pub(in crate::ui) fn toggle_eq(&mut self, cx: &mut Cx) {
+        if self.page == Page::Library && self.transport.current.is_some() {
+            self.toggle_tool(Tool::Tone, cx)
         }
     }
     pub(in crate::ui) fn toggle_queue(&mut self, cx: &mut Cx) {
@@ -175,6 +195,13 @@ impl Center {
                         return;
                     }
                     let _ = moved.update(cx, |s, cx| {
+                        if s.bar.current == Tool::Tone && s.bar.open.target() {
+                            s.eq_pointer(
+                                e.position,
+                                e.pressed_button == Some(MouseButton::Left),
+                                cx,
+                            )
+                        }
                         if let Some(kind) = s.transport.drag {
                             if e.pressed_button == Some(MouseButton::Left) {
                                 s.update_slider(kind, e.position, cx);
@@ -190,6 +217,9 @@ impl Center {
                         return;
                     }
                     let _ = view.update(cx, |s, cx| {
+                        if s.bar.current == Tool::Tone && s.bar.open.target() {
+                            s.eq_release(cx)
+                        }
                         if let Some(kind) = s.transport.drag {
                             s.update_slider(kind, e.position, cx);
                             s.finish_slider(cx);
@@ -224,8 +254,14 @@ impl Center {
         } else {
             "volume-2"
         };
-        let mut controls = row().w(panel_width).min_w_0().justify_end().gap(px(5.));
+        let spacing = if panel_width < px(270.) { 2. } else { 5. };
+        let mut controls = row()
+            .w(panel_width)
+            .min_w_0()
+            .justify_end()
+            .gap(px(spacing));
         for (id, icon, label, tool) in [
+            ("equalizer", "audio-waveform", tr("均衡器"), Tool::Tone),
             ("devices", output, tr("播放设备"), Tool::Output),
             ("volume-button", level, tr("音量调节"), Tool::Volume),
         ] {
@@ -319,6 +355,7 @@ impl Center {
         };
         let (label, width) = match tool {
             Tool::Volume => ("", 52.),
+            Tool::Tone => (tr("均衡器"), 514.),
             Tool::Output => (tr("播放设备"), 345.),
             Tool::Queue => (tr("播放队列"), 388.),
             Tool::Style => (tr("歌词样式"), 350.),
@@ -353,6 +390,10 @@ impl Center {
                         )
                         .on_click(cx.listener(|s, _, _, cx| s.mute(cx))),
                     );
+            }
+            Tool::Tone => {
+                head = head.child(self.eq_header(i, cx));
+                body = body.child(self.eq_body(i, w, cx));
             }
             Tool::Output => {
                 head = head.child(
@@ -441,7 +482,10 @@ impl Center {
             .occlude()
             .on_prepaint(move |bounds, _, _| area.set(bounds))
             .on_mouse_down_out(cx.listener(|s, e: &MouseDownEvent, w, cx| {
-                if e.position.y < w.viewport_size().height - px(BAR) && s.bar.dismiss() {
+                if !w.has_active_dialog(cx)
+                    && e.position.y < w.viewport_size().height - px(BAR)
+                    && s.bar.dismiss()
+                {
                     cx.notify();
                 }
             }))

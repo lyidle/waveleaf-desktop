@@ -1,0 +1,75 @@
+zh-CN	en	ja
+均衡器	Equalizer	イコライザー
+原声	Original	原音
+平直	Flat	フラット
+清澈人声	Clear vocals	クリアボーカル
+通透明亮	Brilliant	ブライト
+温暖柔和	Warm	ウォーム
+低音增强	Bass boost	低音強調
+深沉低音	Deep bass	重低音
+人声突出	Vocal focus	ボーカル強調
+女声甜美	Sweet vocals	高めのボーカル
+男声醇厚	Rich vocals	低めのボーカル
+流行	Pop	ポップ
+摇滚	Rock	ロック
+电子	Electronic	エレクトロ
+古典	Classical	クラシック
+爵士	Jazz	ジャズ
+夜间聆听	Night listening	ナイト
+刺耳抑制	Soften highs	高域を抑える
+请检查均衡器参数、名称和预设数量	Check the EQ parameters, names and number of presets.	EQ の値、名前、プリセット数を確認してください
+音效预设格式或参数无效	Invalid EQ preset format or settings.	EQ プリセットの形式か設定が無効です
+请使用 AutoEq 的 ParametricEQ.txt 参数文件	Choose an AutoEq ParametricEQ.txt file.	AutoEq の ParametricEQ.txt ファイルを選択してください
+包含调音曲线、耳机校正与输出设备绑定。	Personal curves, headphone corrections and output bindings.	調整カーブ、ヘッドホン補正、出力機器の割り当て。
+按住听原声	Hold for original	長押しで原音
+搜索已导入的品牌或型号	Search imported brands or models	読み込んだブランド・機種を検索
+重置个人调音	Reset personal EQ	個人設定をリセット
+导入调音预设或 AutoEq	Import EQ preset or AutoEq	EQ プリセットか AutoEq を読み込む
+导出个人调音	Export personal EQ	個人設定を書き出す
+个人调音	Personal EQ	個人設定
+保存预设	Save preset	プリセットを保存
+通用音效	Presets	プリセット
+耳机适配	Headphones	ヘッドホン
+高级	Advanced	詳細
+上一频段	Previous band	前の帯域
+下一频段	Next band	次の帯域
+添加频段	Add band	帯域を追加
+删除频段	Remove band	帯域を削除
+防削波限幅	Limiter	リミッター
+峰值	Peak	ピーク
+低架	Low shelf	ローシェルフ
+高架	High shelf	ハイシェルフ
+频率	Frequency	周波数
+增益	Gain	ゲイン
+请输入 {0} 到 {1} 之间的数值	Enter a number between {0} and {1}.	{0} から {1} の数値を入力してください
+前置增益	Preamp	プリアンプ
+自动增益	Auto gain	自動ゲイン
+保存个人调音	Save personal EQ	個人設定を保存
+预设名称	Preset name	プリセット名
+请输入 1 到 80 个字符作为名称	Use a name of 1 to 80 characters.	名前は 1 ～ 80 文字で入力してください
+名称已存在，请换一个名称	This name is in use. Choose another.	この名前は使用中です。別の名前を入力してください
+已保存预设	Preset saved	保存しました
+导出音效预设	Export EQ preset	EQ プリセットを書き出す
+请保存为 JSON 文件	Save as a JSON file.	JSON ファイルとして保存してください
+已导入并启用预设	Preset imported and enabled	プリセットを読み込んで適用しました
+覆盖同名预设「{0}」并启用？	Replace and enable “{0}”?	「{0}」を上書きして適用しますか？
+启用「{0}」的 {1} 个滤波器？前置增益为 {2}。	Use the {1} filters in “{0}” with a preamp of {2}?	「{0}」のフィルター {1} 個とプリアンプ {2} を適用しますか？
+导入耳机校正	Import headphone correction	ヘッドホン補正を読み込む
+导入个人调音	Import personal EQ	個人設定を読み込む
+删除预设	Delete preset	プリセットを削除
+删除「{0}」？	Delete “{0}”?	「{0}」を削除しますか？
+系统默认设备	System default	システム既定
+请手动选择音效	Choose EQ manually	手動で選択してください
+解除绑定	Unlink	割り当て解除
+绑定当前调音	Remember EQ	この EQ を割り当てる
+已解除绑定	Device unlinked	割り当てを解除しました
+已记住此设备的音效	EQ saved for this device	この機器の EQ を保存しました
+不使用耳机校正	No headphone correction	ヘッドホン補正なし
+调整曲线后，点击“保存预设”即可在这里切换。	Use Save preset to keep your own curves here.	「プリセットを保存」で自分の設定をここに追加できます。
+导入 AutoEq 的 ParametricEQ.txt，耳机校正会与个人调音叠加。	Import AutoEq ParametricEQ.txt to add headphone correction to your personal EQ.	AutoEq の ParametricEQ.txt を読み込むと、個人設定とヘッドホン補正を併用できます。
+没有匹配的预设	No matching presets	一致するプリセットはありません
+最近使用	Recent	最近使用
+已导入	Imported	読み込み済み
+开启或关闭均衡器	Toggle equalizer	イコライザーを切り替える
+收藏或取消收藏	Toggle favorite	お気に入りを切り替える
+切换播放模式	Cycle playback mode	再生モードを切り替える

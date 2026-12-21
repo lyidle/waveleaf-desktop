@@ -3,6 +3,7 @@
 use super::{Config, Message, database};
 use crate::domain::{
     catalog::Playlist,
+    equalizer::Equalizer,
     listening::{Listening, Totals},
 };
 use anyhow::{Context, Result, ensure};
@@ -77,9 +78,76 @@ fn read_options(db: &Connection, c: &mut Config) -> Result<()> {
         ($($k:ident),*)=>{$(if let Some(value)=keys.remove(stringify!($k)){c.$k=serde_json::from_str(&value)?})*}
     }
     options!(read_keys);
+    let eq = std::sync::Arc::make_mut(&mut c.eq);
+    if let Some(data) = keys.remove("eq_session") {
+        eq.session = serde_json::from_str(&data)?;
+    }
     ensure!(keys.is_empty());
     Ok(())
 }
+fn load_equalizer(db: &Connection, eq: &mut Equalizer) -> Result<()> {
+    macro_rules! rows {
+        ($table:literal, $column:literal, $out:ident, $limit:literal) => {{
+            let mut s = db.prepare(concat!("SELECT name,", $column, " FROM ", $table))?;
+            let mut r = s.query([])?;
+            while let Some(row) = r.next()? {
+                let name: String = row.get(0)?;
+                let value: String = row.get(1)?;
+                ensure!(name.len() <= 2048 && value.len() < 16384 && eq.$out.len() < $limit);
+                eq.$out.insert(name, serde_json::from_str(&value)?);
+            }
+        }};
+    }
+    rows!("eq_presets", "curve", saved, 256);
+    rows!("eq_headphones", "curve", headphones, 2048);
+    rows!("eq_devices", "chain", bindings, 128);
+    eq.validate()
+}
+
+fn save_equalizer(tx: &Transaction<'_>, eq: &Equalizer, last: Option<&Equalizer>) -> Result<()> {
+    if last.is_none_or(|v| v.session != eq.session) {
+        tx.execute(
+            "INSERT INTO preferences(key,value) VALUES('eq_session',?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value<>excluded.value",
+            [serde_json::to_string(&eq.session)?],
+        )?;
+    }
+    macro_rules! write_rows {
+        ($table:literal,$column:literal,$items:ident) => {{
+            if let Some(old) = last {
+                for name in old
+                    .$items
+                    .keys()
+                    .filter(|key| !eq.$items.contains_key(*key))
+                {
+                    tx.execute(concat!("DELETE FROM ", $table, " WHERE name=?"), [name])?;
+                }
+            } else {
+                tx.execute(concat!("DELETE FROM ", $table), [])?;
+            }
+            let mut put = tx.prepare_cached(concat!(
+                "INSERT INTO ",
+                $table,
+                "(name,",
+                $column,
+                ") VALUES(?,?) ON CONFLICT(name) DO UPDATE SET ",
+                $column,
+                "=excluded.",
+                $column
+            ))?;
+            for (name, item) in &eq.$items {
+                if last.is_none_or(|old| old.$items.get(name) != Some(item)) {
+                    put.execute(params![name, serde_json::to_string(item)?])?;
+                }
+            }
+        }};
+    }
+    write_rows!("eq_presets", "curve", saved);
+    write_rows!("eq_headphones", "curve", headphones);
+    write_rows!("eq_devices", "chain", bindings);
+    Ok(())
+}
+
 pub(super) fn path_text(p: &Path) -> Result<&str> {
     ensure!(p.is_absolute());
     p.to_str().context("Non-Unicode path")
@@ -135,6 +203,7 @@ pub(crate) fn load(path: &Path) -> Result<Option<Config>> {
     let db = db.unchecked_transaction()?;
     let mut c = Config::default();
     read_options(&db, &mut c)?;
+    load_equalizer(&db, std::sync::Arc::make_mut(&mut c.eq))?;
     c.roots = read_paths(&db, "SELECT path FROM roots ORDER BY position")?;
     c.favorites = read_paths(&db, "SELECT path FROM favorites f JOIN songs ON id=f.song")?
         .into_iter()
@@ -341,6 +410,7 @@ pub(crate) fn save(root: &Path, c: &Config, moves: &Moves, reset: bool) -> Resul
         }
         move_paths(tx, moves)?;
         save_options(tx, c)?;
+        save_equalizer(tx, &c.eq, None)?;
         organization(tx, c)?;
         save_recent(tx, c)?;
         counts(tx, &c.listening, None)
@@ -348,12 +418,14 @@ pub(crate) fn save(root: &Path, c: &Config, moves: &Moves, reset: bool) -> Resul
 }
 
 pub(super) struct Playback {
+    eq: std::sync::Arc<Equalizer>,
     counts: std::sync::Arc<Listening>,
     recent: Vec<PathBuf>,
 }
 impl Playback {
     pub fn new(c: &Config) -> Self {
         Self {
+            eq: c.eq.clone(),
             counts: c.listening.clone(),
             recent: c.recent.clone(),
         }
@@ -368,6 +440,10 @@ pub(super) fn playback(root: &Path, c: &Config, last: &Playback) -> Result<()> {
             ("play_mode", serde_json::to_string(&c.play_mode)?),
         ] {
             ensure!(put.execute(params![value, key])? == 1)
+        }
+        if !std::sync::Arc::ptr_eq(&last.eq, &c.eq) {
+            c.eq.validate()?;
+            save_equalizer(tx, &c.eq, Some(&last.eq))?;
         }
         if c.recent != last.recent {
             save_recent(tx, c)?
@@ -473,6 +549,35 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn changing_and_clearing_an_eq_curve_does_not_reset_device_profiles() -> Result<()> {
+        use crate::domain::equalizer::Curve;
+        let t = tempfile::tempdir()?;
+        let (mut db, mut c) = crate::storage::Store::open(t.path().join("eq"))?;
+        let root = db.root.clone();
+        let (notify, _) = async_channel::unbounded();
+        let e = std::sync::Arc::make_mut(&mut c.eq);
+        e.saved.insert("Soft".into(), Curve::preset(3));
+        e.headphones.insert("Set".into(), Curve::preset(7));
+        e.route(Some("USB".into()), false);
+        e.choose(Some("Set".into()));
+        e.toggle_binding();
+        db.save_playback(&c, &notify)?;
+        db.flush()?;
+        for g in 0..100 {
+            let e = std::sync::Arc::make_mut(&mut c.eq);
+            e.session.current.personal.bands[3].gain = g as f64 / 10.;
+            e.remember();
+            e.saved.clear();
+            db.save_playback(&c, &notify)?;
+        }
+        db.flush()?;
+        database::clear_metadata(&root)?;
+        drop(db);
+        let (_, actual) = crate::storage::Store::open(root)?;
+        assert_eq!(actual.eq, c.eq);
+        Ok(())
+    }
     #[test]
     fn unknown_values_and_failed_changes_do_not_mutate_the_profile() -> Result<()> {
         let tmp = tempfile::tempdir()?;

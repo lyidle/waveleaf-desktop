@@ -1,5 +1,6 @@
 pub mod color;
 pub mod config;
+pub mod equalizer;
 pub mod queue;
 pub mod themes;
 

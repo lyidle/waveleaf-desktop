@@ -30,6 +30,7 @@ qa = ["shell_api/Media_Control"]
 packed-setup = []
 
 [dependencies]
+crossbeam-queue = "=0.3.14"
 rfd = { version = "=0.15.4", default-features = false }
 # Keep Core Audio compatible with the same macOS 12 baseline as the UI.
 rodio = { version = "=0.21.1", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis", "mp4", "symphonia-alac"] }

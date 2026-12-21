@@ -11,6 +11,7 @@ use std::{
 // Only these fields change without a synchronous Store::save. Avoid cloning the
 // entire favorites set and palette collection on each track or volume change.
 struct Playback {
+    eq: Arc<crate::domain::equalizer::Equalizer>,
     listening: std::sync::Arc<crate::domain::listening::Listening>,
     recent: Vec<PathBuf>,
     volume: u8,
@@ -59,6 +60,7 @@ impl Writer {
                         current.recent = update.recent;
                         current.listening = update.listening;
                         current.volume = update.volume;
+                        current.eq = update.eq;
                         current.play_mode = update.play_mode;
                         dirty = true;
                     }
@@ -113,6 +115,7 @@ impl Writer {
             listening: cfg.listening.clone(),
             recent: cfg.recent.clone(),
             volume: cfg.volume,
+            eq: cfg.eq.clone(),
             play_mode: cfg.play_mode,
         };
         let mut slot = self.slot.lock().unwrap();

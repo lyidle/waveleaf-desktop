@@ -4,11 +4,54 @@ use crate::domain::shortcuts::{self, Bindings, Cmd};
 use crate::ui::popup::MenuHint as _;
 use gpui_kit::component::{WindowExt, tooltip::Tooltip};
 
-#[derive(Default)]
 pub(super) struct Recorder {
     pub active: Option<Cmd>,
     global: bool,
+    testing: bool,
+    pub(super) matched: Option<(Cmd, bool)>,
+    pub(super) filter: Entity<component::input::InputState>,
     issue: Option<(Cmd, String)>,
+}
+fn normalize(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+impl Recorder {
+    pub(super) fn new(w: &mut Window, cx: &mut Cx) -> Self {
+        let filter = cx
+            .new(|cx| component::input::InputState::new(w, cx).placeholder(tr("搜索命令或快捷键")));
+        cx.subscribe(&filter, |s, _, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Change) {
+                s.recorder.cancel();
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.observe_window_activation(w, |s, w, cx| {
+            if !w.is_window_active() && s.recorder.active.is_some() {
+                s.recorder.cancel();
+                cx.notify()
+            }
+        })
+        .detach();
+        Self {
+            active: None,
+            global: false,
+            testing: false,
+            matched: None,
+            filter,
+            issue: None,
+        }
+    }
+    pub(super) fn cancel(&mut self) {
+        self.active = None;
+        self.testing = false;
+        self.matched = None;
+        self.issue = None;
+    }
 }
 pub(super) fn install(view: &Entity<Center>, w: &Window, cx: &mut App) {
     let window = w.window_handle();
@@ -22,7 +65,7 @@ pub(super) fn install(view: &Entity<Center>, w: &Window, cx: &mut App) {
                     .active
                     .filter(|_| w.is_window_active() && s.is_keys())
                 {
-                    s.assign_key(target, s.c.keys.key(cmd).to_owned(), cx);
+                    s.captured_key(target, s.c.keys.key(cmd).to_owned(), cx);
                 } else {
                     s.run_key(cmd, w, cx);
                 }
@@ -31,10 +74,19 @@ pub(super) fn install(view: &Entity<Center>, w: &Window, cx: &mut App) {
     });
 }
 impl Center {
+    fn captured_key(&mut self, cmd: Cmd, key: String, cx: &mut Cx) {
+        if self.recorder.testing {
+            let matched = !key.is_empty() && key == self.c.keys.key(cmd);
+            self.recorder.cancel();
+            self.recorder.matched = Some((cmd, matched));
+            cx.notify();
+        } else {
+            self.assign_key(cmd, key, cx)
+        }
+    }
     fn assign_key(&mut self, cmd: Cmd, key: String, cx: &mut Cx) {
         let mut next = self.c.keys.clone();
-        self.recorder.active = None;
-        self.recorder.issue = None;
+        self.recorder.cancel();
         if let Err(error) = next.set(cmd, key).and_then(|()| self.save_keys(next, cx)) {
             self.recorder.issue = Some((cmd, error.to_string()));
         }
@@ -58,8 +110,7 @@ impl Center {
             return Err(error);
         }
         self.c = cfg;
-        self.recorder.active = None;
-        self.recorder.issue = None;
+        self.recorder.cancel();
         Ok(())
     }
     fn reset_keys(&mut self, clear: bool, cx: &mut Cx) -> Result<()> {
@@ -71,7 +122,7 @@ impl Center {
         };
         self.db.save(&cfg)?;
         self.c = cfg;
-        self.recorder.active = None;
+        self.recorder.cancel();
         self.recorder.issue = native_keys::saved(&self.c.keys, cx).map(|cmd| {
             (
                 cmd,
@@ -89,7 +140,7 @@ impl Center {
         let head = self
             .head(
                 tr("快捷键"),
-                tr("点击快捷键录制，按 Esc 取消。冲突时保留原快捷键。"),
+                tr("点击快捷键录制，按 Esc 取消。检测只检查按键，不执行命令。"),
             )
             .child(self.transfer_actions(crate::domain::transfer::Part::Keys, i, cx));
         let bulk = |id: &'static str, clear: bool| {
@@ -109,7 +160,7 @@ impl Center {
                 )
             };
             action(id, label, icon, i.sub, hover).on_click(cx.listener(move |s, _, w, cx| {
-                s.recorder.active = None;
+                s.recorder.cancel();
                 ask(label, message, w, cx, move |s, _, cx| {
                     let result = s.reset_keys(clear, cx);
                     s.report(result, "");
@@ -130,15 +181,38 @@ impl Center {
             usize::from(r.global),
             cx,
             |s, n, _, _| {
-                s.recorder = Recorder {
-                    global: n == 1,
-                    ..Default::default()
-                };
+                s.recorder.cancel();
+                s.recorder.global = n == 1;
             },
         )
         .suffix(actions);
         let mut body = col().size_full().gap(px(11.)).child(head).child(groups);
-        if let Some((c, issue)) = &r.issue {
+        let query = normalize(&r.filter.read(cx).value());
+        body = body.child(
+            div()
+                .id("key-search")
+                .w_full()
+                .flex_shrink_0()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|s, _, _, cx| {
+                        s.recorder.cancel();
+                        cx.notify()
+                    }),
+                )
+                .child(TextField::search(&r.filter)),
+        );
+        if let Some((cmd, matched)) = r.matched {
+            let (feedback, color) = if matched {
+                (tr("快捷键匹配"), i.accent)
+            } else {
+                (tr("按键不匹配"), i.red)
+            };
+            body = body.child(
+                text(format!("{} · {feedback}", cmd.label()), 13., color)
+                    .debug_selector(|| "key-feedback".into()),
+            );
+        } else if let Some((c, issue)) = &r.issue {
             body = body.child(
                 row()
                     .px(px(12.))
@@ -157,10 +231,20 @@ impl Center {
             ));
         }
         let mut card = list_card(i);
+        let mut any = false;
         for &cmd in Cmd::ALL.iter().filter(|c| c.global() == r.global) {
             let active = r.active == Some(cmd);
             let key = self.c.keys.key(cmd);
-            let label = if active {
+            if !query.is_empty()
+                && !normalize(cmd.label()).contains(&query)
+                && !normalize(key).contains(&query)
+            {
+                continue;
+            }
+            any = true;
+            let label = if active && r.testing {
+                tr("请按绑定的快捷键…")
+            } else if active {
                 tr("请按新快捷键…")
             } else if key.is_empty() {
                 tr("未绑定")
@@ -185,7 +269,7 @@ impl Center {
             .aria_label(format!("{}  {label}", cmd.label()))
             .menu_hint(move |w, cx| Tooltip::new(tip).build(w, cx))
             .h(px(34.))
-            .w(px(235.))
+            .w(px(205.))
             .text_size(px(14.))
             .bg(rgb(if active { i.tint } else { i.bg }))
             .border_1()
@@ -197,8 +281,9 @@ impl Center {
                 i.border
             }))
             .on_click(cx.listener(move |s, _, w, cx| {
-                s.recorder.active = (!active).then_some(cmd);
-                s.recorder.issue = None;
+                let cancel = active && !s.recorder.testing;
+                s.recorder.cancel();
+                s.recorder.active = (!cancel).then_some(cmd);
                 s.focus_shortcuts(w, cx);
                 cx.notify();
             }));
@@ -217,6 +302,28 @@ impl Center {
                     .child(text(cmd.label(), 14., i.ink).min_w_0().truncate())
                     .child(grow())
                     .child(record)
+                    .child(
+                        choice(
+                            format!("test-{cmd:?}"),
+                            tr("检测"),
+                            "",
+                            i,
+                            active && r.testing,
+                        )
+                        .opacity(if key.is_empty() { 0.45 } else { 1. })
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            let cancel = active && s.recorder.testing;
+                            s.recorder.cancel();
+                            if s.c.keys.key(cmd).is_empty() {
+                                s.recorder.issue = Some((cmd, tr("未绑定快捷键").into()));
+                            } else if !cancel {
+                                s.recorder.active = Some(cmd);
+                                s.recorder.testing = true;
+                                s.focus_shortcuts(w, cx);
+                            }
+                            cx.notify();
+                        })),
+                    )
                     .child(icon("clear", "x", tr("清除").into()).on_click(
                         cx.listener(move |s, _, _, cx| s.assign_key(cmd, String::new(), cx)),
                     ))
@@ -231,6 +338,9 @@ impl Center {
                         })),
                     ),
             );
+        }
+        if !any {
+            card = card.child(text(tr("未找到匹配的命令"), 14., i.sub).p(px(13.)))
         }
         body.child(
             form_scroll(if r.global {
@@ -260,8 +370,12 @@ impl Center {
             if k.is_modifier_key() || e.is_held {
                 return;
             }
-            self.recorder.active = None;
-            if k.key != "escape" || k.modifiers.modified() {
+            if k.key == "escape" && !k.modifiers.modified() {
+                self.recorder.cancel();
+            } else if self.recorder.testing {
+                self.captured_key(cmd, shortcuts::chord(k).unwrap_or_default(), cx)
+            } else {
+                self.recorder.active = None;
                 let key = if cmd.plain_allowed(k) {
                     Ok(shortcuts::chord(k).unwrap_or_default())
                 } else {
@@ -273,6 +387,16 @@ impl Center {
                 }
             }
             cx.notify();
+            return;
+        }
+        if self.is_keys()
+            && self.recorder.filter.focus_handle(cx).is_focused(w)
+            && k.key == "escape"
+        {
+            self.recorder.filter.update(cx, |f, cx| f.clean(w, cx));
+            self.focus_shortcuts(w, cx);
+            cx.stop_propagation();
+            w.prevent_default();
             return;
         }
         if !self.key_allowed(k, w, cx) {
@@ -302,7 +426,9 @@ impl Center {
             || m.control
             || m.alt
             || k.key.starts_with('f') && k.key.len() > 1
-            || (self.page == Page::Library && !self.library.input.focus_handle(cx).is_focused(w))
+            || (self.page == Page::Library
+                && !self.eq_input(w, cx)
+                && !self.library.input.focus_handle(cx).is_focused(w))
     }
     fn run_key(&mut self, cmd: Cmd, w: &mut Window, cx: &mut Cx) {
         match cmd {
@@ -311,7 +437,36 @@ impl Center {
             Cmd::Previous | Cmd::PrevGlobal => self.skip(true, false, cx),
             Cmd::Next | Cmd::NextGlobal => self.skip(false, false, cx),
             Cmd::Lyrics => self.toggle_desktop(w, cx),
+            Cmd::LockLyrics => self.preference(cx, |c| c.desktop.locked ^= true),
             Cmd::Queue => self.toggle_queue(cx),
+            Cmd::Equalizer => self.toggle_eq(cx),
+            Cmd::EnableEq => self.eq_power(cx),
+            Cmd::Output => self.toggle_output(cx),
+            Cmd::Favorite => {
+                if let Some(n) = self.transport.current {
+                    self.favorite(n, cx)
+                }
+            }
+            Cmd::Cycle => {
+                use crate::domain::queue::PlayMode::*;
+                self.set_play_mode(
+                    match self.c.play_mode {
+                        Sequential => RepeatAll,
+                        RepeatAll => RepeatOne,
+                        RepeatOne => Shuffle,
+                        Shuffle => Sequential,
+                    },
+                    cx,
+                )
+            }
+            Cmd::Playlist => self.create_playlist(Vec::new(), w, cx),
+            Cmd::AddRoot => self.pick_folder(w, cx),
+            Cmd::Rescan => {
+                if !self.library.busy {
+                    self.scan(cx)
+                }
+            }
+
             Cmd::Mute => self.mute(cx),
             Cmd::Detail => self.toggle_detail(w, cx),
             Cmd::Louder | Cmd::Softer => {

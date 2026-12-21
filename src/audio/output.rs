@@ -11,6 +11,7 @@ const UNAVAILABLE: &str = "找不到指定的输出设备，请到常规设置�
 pub struct Devices {
     pub default: String,
     pub list: Vec<String>,
+    pub unique: Vec<String>,
 }
 
 fn default_device() -> Option<Device> {
@@ -66,7 +67,20 @@ impl Routes {
                     .unwrap_or_else(|| name(d))
             })
             .unwrap_or_default();
+        let raw = self
+            .visible
+            .iter()
+            .map(|(_, d)| name(d))
+            .collect::<Vec<_>>();
+        let unique = self
+            .visible
+            .iter()
+            .zip(&raw)
+            .filter(|((label, _), n)| *label == **n && raw.iter().filter(|v| *v == *n).count() == 1)
+            .map(|(_, n)| n.clone())
+            .collect();
         Devices {
+            unique,
             default,
             list: self.visible.iter().map(|(key, _)| key.clone()).collect(),
         }
@@ -144,15 +158,20 @@ pub(super) struct Output {
     pub sink: OutputStream,
     pub name: String,
     pub muted: Option<bool>,
+    unique: bool,
     endpoint: Device,
     lost: Arc<AtomicBool>,
     checked: std::time::Instant,
 }
 
 impl Output {
+    pub fn key(&self) -> Option<String> {
+        self.unique.then(|| self.name.clone())
+    }
     pub fn route(&self) -> State {
         State::Route {
             name: self.name.clone(),
+            unique: self.unique,
             muted: self.muted,
             rate: self.sink.config().sample_rate(),
             channels: self.sink.config().channel_count(),
@@ -161,11 +180,11 @@ impl Output {
     }
 
     fn open(preference: &str, pinned: Option<&Device>) -> Result<Self, &'static str> {
-        let (name, device) = if preference.is_empty() {
+        let choices = available();
+        let (label, device) = if preference.is_empty() {
             let device = default_device().ok_or(NO_DEVICE)?;
             (name(&device), device)
         } else {
-            let choices = available();
             // Friendly names are portable only when unique. If this is a new
             // session, require an explicit choice for indistinguishable names
             // instead of playing on a different adapter after a USB reorder.
@@ -182,9 +201,12 @@ impl Output {
                     .filter(|_| matches.next().is_none())
             }
             .ok_or(UNAVAILABLE)?;
-            let (_, device) = choices.into_iter().nth(index).ok_or(UNAVAILABLE)?;
-            (preference.to_owned(), device)
+            let (_, device) = choices.get(index).ok_or(UNAVAILABLE)?;
+            (preference.to_owned(), device.clone())
         };
+        let unique = !label.is_empty()
+            && name(&device) == label
+            && choices.iter().filter(|(_, d)| name(d) == label).count() == 1;
         let lost = Arc::new(AtomicBool::new(false));
         let callback = lost.clone();
         let mut sink = OutputStreamBuilder::from_device(device.clone())
@@ -197,7 +219,8 @@ impl Output {
         Ok(Self {
             sink,
             lost,
-            name,
+            unique,
+            name: label,
             muted: None,
             endpoint: device,
             checked: std::time::Instant::now() - Duration::from_secs(2),

@@ -217,6 +217,13 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "return-all",
             "queue-panel",
             "queue-close",
+            "eq-open",
+            "equalizer",
+            "eq-drag",
+            "eq-advanced",
+            "eq-headphones",
+            "eq-close",
+            "eq-small",
             "compact",
             "general",
             "desk-settings",
@@ -324,6 +331,78 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 "format-chart" | "quality-chart" | "collapse-chart" | "range-week"
                 | "range-month" | "range-year" | "range-all" => {
                     cx.update(|w, cx| press(w, cx, name)).unwrap()
+                }
+                "eq-small" => {
+                    cx.update(|w, cx| {
+                        size_hidden(w, size(px(920.), px(590.)));
+                        w.bounds_changed(cx);
+                        w.draw(cx).clear(cx);
+                        press(w, cx, "equalizer");
+                    })
+                    .unwrap();
+                }
+                "eq-drag" => cx
+                    .update(|w, cx| {
+                        let b = cx.global::<Positions>().0["eq-chart"];
+                        let p = point(
+                            b.left() + b.size.width * (1. / 3.0_f32) * ((31. / 20.0_f32).log10()),
+                            b.center().y,
+                        );
+                        let q = point(p.x, b.top() + b.size.height * 0.25);
+                        w.dispatch_event(
+                            PlatformInput::MouseDown(MouseDownEvent {
+                                position: p,
+                                button: MouseButton::Left,
+                                modifiers: Default::default(),
+                                click_count: 1,
+                                first_mouse: false,
+                            }),
+                            cx,
+                        );
+                        w.dispatch_event(
+                            PlatformInput::MouseMove(MouseMoveEvent {
+                                position: q,
+                                pressed_button: Some(MouseButton::Left),
+                                modifiers: Default::default(),
+                            }),
+                            cx,
+                        );
+                        w.dispatch_event(
+                            PlatformInput::MouseUp(MouseUpEvent {
+                                position: q,
+                                button: MouseButton::Left,
+                                modifiers: Default::default(),
+                                click_count: 1,
+                            }),
+                            cx,
+                        );
+                    })
+                    .unwrap(),
+                "eq-open" | "equalizer" | "eq-advanced" | "eq-headphones" | "eq-close" => {
+                    if name == "eq-headphones" {
+                        view.update(cx, |s, cx| {
+                            let mut cfg = s.c.clone();
+                            let e = std::sync::Arc::make_mut(&mut cfg.eq);
+                            e.headphones.insert(
+                                "Studio 20".into(),
+                                crate::domain::equalizer::Curve::preset(2),
+                            );
+                            e.choose(Some("Studio 20".into()));
+                            e.remember();
+                            assert!(s.commit(cfg));
+                            s.transport.audio.equalize(s.c.eq.clone(), false);
+                            cx.notify();
+                        })
+                        .unwrap();
+                    }
+                    let id = match name {
+                        "eq-open" => "equalizer",
+                        "equalizer" => "eq-factory-1",
+                        "eq-advanced" => "eq-tab-3",
+                        "eq-headphones" => "eq-tab-1",
+                        _ => "close-player-panel",
+                    };
+                    cx.update(|w, cx| press(w, cx, id)).unwrap();
                 }
                 "locations" | "desk-layout" | "desk-palettes" | "activity" => view
                     .update(cx, |s, cx| {
@@ -553,8 +632,11 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     .unwrap();
                 }
                 "compact" => {
-                    cx.update(|w, _| size_hidden(w, size(px(920.), px(590.))))
-                        .unwrap();
+                    cx.update(|w, cx| {
+                        press(w, cx, "close-player-panel");
+                        size_hidden(w, size(px(920.), px(590.)))
+                    })
+                    .unwrap();
                 }
                 _ => {}
             }
@@ -647,6 +729,17 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         assert_eq!(s.transport.current, Some(0));
                     }
                     "flyout-away" => assert!(!s.bar.is_open()),
+                    "equalizer" => {
+                        assert_eq!(s.c.eq.session.current.personal.preset_id(), Some(1));
+                        assert!(s.c.eq.session.current.enabled);
+                    }
+                    "eq-drag" => assert_eq!(s.c.eq.session.current.personal.bands[0].gain, 6.),
+                    "eq-small" | "eq-advanced" | "eq-headphones" => {
+                        assert!(s.bar.is_open());
+                        let p = cx.global::<Positions>().0["player-panel"];
+                        assert!(p.top() > px(30.) && p.bottom() < w.viewport_size().height);
+                    }
+                    "eq-close" => assert!(!s.bar.is_open()),
                     "output-flyout" | "queue-panel" | "lyric-panel" => assert!(s.bar.is_open()),
                     "track-menu" | "album-sort" => {
                         assert!(popup::active(w, cx));

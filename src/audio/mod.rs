@@ -2,6 +2,8 @@
 //! seeks never block a window event. An epoch invalidates work on rapid skips.
 pub(crate) mod length;
 mod output;
+pub(crate) mod tone;
+use crate::domain::equalizer::Equalizer;
 pub use output::Devices;
 use output::Output;
 #[cfg(windows)]
@@ -50,6 +52,7 @@ pub enum State {
     Devices(Devices),
     Route {
         name: String,
+        unique: bool,
         muted: Option<bool>,
         rate: u32,
         channels: u16,
@@ -90,9 +93,19 @@ enum Command {
     },
     Devices,
     Select(String),
+    Equalize(Arc<Equalizer>, bool),
+    EndCompare,
     Pause(bool),
     Volume(u8),
     Stop,
+}
+// Closing the flyout (including focus loss or Esc) always ends a held
+// comparison, even when the window never receives the mouse-up event.
+pub(crate) struct Comparison(mpsc::Sender<Command>);
+impl Drop for Comparison {
+    fn drop(&mut self) {
+        let _ = self.0.send(Command::EndCompare);
+    }
 }
 pub struct Audio {
     tx: mpsc::Sender<Command>,
@@ -106,6 +119,13 @@ impl Audio {
         let current = latest.clone();
         std::thread::spawn(move || run(rx, events, current, preference));
         (Self { tx, latest }, messages)
+    }
+    pub fn original(&self, eq: Arc<Equalizer>) -> Comparison {
+        self.equalize(eq, true);
+        Comparison(self.tx.clone())
+    }
+    pub fn equalize(&self, eq: Arc<Equalizer>, compare: bool) {
+        let _ = self.tx.send(Command::Equalize(eq, compare));
     }
     pub fn load(&self, path: PathBuf, offset: u64, paused: bool, volume: u8) -> u64 {
         let id = self.latest.fetch_add(1, Ordering::Relaxed) + 1;
@@ -200,7 +220,11 @@ impl Active {
         }
     }
 
-    fn reroute(&mut self, output: &Output) -> Result<(), &'static str> {
+    fn reroute(
+        &mut self,
+        output: &Output,
+        tone: &mut tone::Controller,
+    ) -> Result<(), &'static str> {
         let position = self.position();
         let decoder = source(&self.path, position).map_err(LoadFailure::message)?;
         let player = Sink::connect_new(output.sink.mixer());
@@ -209,7 +233,7 @@ impl Active {
             player.pause();
         }
         self.player.stop();
-        player.append(decoder);
+        player.append(tone.attach(decoder, output.key()));
         self.player = player;
         self.base = position;
         Ok(())
@@ -232,6 +256,7 @@ fn run(
     #[cfg(windows)]
     let apartment = meter::Apartment::enter();
     let mut routes = output::Routes::default();
+    let mut tone = tone::Controller::default();
     let mut device: Option<Output> = None;
     let mut active: Option<Active> = None;
     let mut tick = Instant::now();
@@ -285,7 +310,7 @@ fn run(
             // original output, playback position and saved preference intact.
             let result = routes.choose(&name).and_then(|next| {
                 if let Some(a) = &mut active {
-                    a.reroute(&next)?;
+                    a.reroute(&next, &mut tone)?;
                     notify(a.id, next.route());
                 }
                 routes.remember(&name, &next);
@@ -329,7 +354,7 @@ fn run(
                     device = None;
                 } else if let Some(a) = &mut active {
                     let result = routes.resume(&preference).and_then(|next| {
-                        a.reroute(&next)?;
+                        a.reroute(&next, &mut tone)?;
                         notify(a.id, next.route());
                         device = Some(next);
                         Ok(())
@@ -348,6 +373,8 @@ fn run(
             }
         }
         match command {
+            Ok(Command::EndCompare) => tone.end_compare(),
+            Ok(Command::Equalize(settings, compare)) => tone.change(settings, compare),
             Ok(Command::Devices) => notify(0, State::Devices(routes.devices(&preference))),
             Ok(Command::Select(_)) => unreachable!(),
             Err(Disconnected) => break,
@@ -424,7 +451,7 @@ fn run(
                     if paused {
                         player.pause();
                     }
-                    player.append(decoder);
+                    player.append(tone.attach(decoder, output.key()));
                     active = Some(Active {
                         id,
                         base: offset,
