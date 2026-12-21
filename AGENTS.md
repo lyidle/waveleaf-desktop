@@ -4,6 +4,14 @@
 
 [产品与界面](README.md) · [操作与数据](docs/guide.md) · [源码地图](sourcemap/INDEX.md) · [构建与验证](docs/build.md) · [打包入口](docs/packaging.md)
 
+## Git 提交
+
+- 这个独立仓库采用英文 Conventional Commits，覆盖上级工作区的中文标题格式。提交、推送仍需分别取得授权。
+- 使用 `type(scope): verb + object`，`scope` 可选，填写实际模块。类型可用 `feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`build`、`ci`、`chore`、`revert`。不兼容变更可在冒号前加 `!`。
+- 标题不超过 72 个字符。英文描述以小写动词原形开头，点明行为和对象，末尾不加句号。禁止 `update code`、`fix bug`、`stage code changes` 等泛化标题。示例为 `feat(player): scan local music folders and play audio tracks`。
+- 正文用英文，和标题间隔一行，说明原因、影响或取舍。关联问题和破坏性变更放在页脚，如 `Fixes #123` 或 `BREAKING CHANGE: ...`。提交前结合实际差异复核表述。
+- Git 克隆后在本仓执行 `git config --local core.hooksPath .githooks` 启用 `commit-msg` 检查。用 `node .githooks/commit-msg --self-test` 验证格式和常见占位标题规则。
+
 ## 开始工作
 
 - 在项目根目录检查 Git 状态，结合地图定位入口，读实际调用链、对应语言表和测试再改。保护其他协作者的改动，包括未跟踪文件。只改任务范围内的文件，未经授权不提交、推送、切换、重置或清理工作树。
