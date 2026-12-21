@@ -21,6 +21,7 @@ macro_rules! options {
     ($apply:ident) => {
         $apply!(
             index_mode,
+            chart_mono,
             player_style,
             desktop,
             pinned,

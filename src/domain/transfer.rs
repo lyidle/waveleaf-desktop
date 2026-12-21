@@ -78,6 +78,7 @@ pub enum Payload {
         pinned: bool,
         play_mode: crate::domain::queue::PlayMode,
         index_mode: super::config::IndexMode,
+        chart_mono: bool,
     },
     Keys(Bindings),
     Equalizer(std::sync::Arc<super::equalizer::Equalizer>),
@@ -103,6 +104,7 @@ impl Payload {
                 pinned: c.pinned,
                 play_mode: c.play_mode,
                 index_mode: c.index_mode,
+                chart_mono: c.chart_mono,
             },
             Part::Keys => Self::Keys(c.keys.clone()),
             Part::Equalizer => Self::Equalizer(c.eq.clone()),
@@ -181,6 +183,7 @@ impl Payload {
                 pinned,
                 play_mode,
                 index_mode,
+                chart_mono,
             } => {
                 next.language = language;
                 next.login = login;
@@ -190,6 +193,7 @@ impl Payload {
                 next.pinned = pinned;
                 next.play_mode = play_mode;
                 next.index_mode = index_mode;
+                next.chart_mono = chart_mono;
             }
             Self::Keys(keys) => next.keys = keys.clone(),
             Self::Equalizer(eq) => next.eq = eq.clone(),

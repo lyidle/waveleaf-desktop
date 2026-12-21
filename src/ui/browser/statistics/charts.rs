@@ -10,7 +10,7 @@ pub(super) enum Distribution {
     Quality,
 }
 
-const PAINT: [u32; 6] = [0x5382ee, 0x13b898, 0xf6a33e, 0xc16be7, 0xe55e7b, 0x8392a9];
+use super::palette::{SLOTS, format_slots};
 type Datum = (String, usize, u32);
 
 #[derive(Default)]
@@ -35,25 +35,29 @@ impl Breakdown {
         };
         self.quality[band] += 1;
     }
-    fn slices(&self, detail: Distribution) -> Vec<Datum> {
+    fn slices(&self, detail: Distribution, colors: ChartColors) -> Vec<Datum> {
         let mut rows = Vec::new();
         match detail {
             Distribution::Format => {
                 let mut formats: Vec<_> = self.formats.iter().collect();
                 formats.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
-                let cap = if formats.len() > PAINT.len() {
-                    PAINT.len() - 1
+                let cap = if formats.len() > SLOTS {
+                    SLOTS - 1
                 } else {
                     formats.len()
                 };
+                let slots = format_slots(
+                    formats[..cap].iter().map(|(f, _)| f.as_str()),
+                    formats.len() > cap,
+                );
                 for (n, (label, count)) in formats[..cap].iter().enumerate() {
-                    rows.push(((*label).clone(), **count, PAINT[n]));
+                    rows.push(((*label).clone(), **count, colors.at(slots[n])));
                 }
                 if formats.len() > cap {
                     rows.push((
                         tr("其他格式").into(),
                         formats[cap..].iter().map(|(_, n)| **n).sum(),
-                        PAINT[cap],
+                        colors.at(cap),
                     ));
                 }
             }
@@ -68,7 +72,11 @@ impl Breakdown {
                 .enumerate()
                 {
                     if self.quality[n] > 0 {
-                        rows.push((label.to_owned(), self.quality[n], PAINT[[2, 0, 1, 5][n]]));
+                        rows.push((
+                            label.to_owned(),
+                            self.quality[n],
+                            colors.at([2, 0, 1, 4][n]),
+                        ));
                     }
                 }
             }
@@ -83,6 +91,7 @@ impl Center {
         stats: &[(&str, &str, String)],
         start: usize,
         space: f32,
+        colors: ChartColors,
         cx: &Cx,
     ) -> Div {
         let i = self.i;
@@ -96,7 +105,7 @@ impl Center {
             };
             let report = &self.library.report;
             let on = detail == Some(report.detail) && report.expanded.target();
-            let color = if idx >= 6 { i.accent } else { PAINT[idx] };
+            let color = colors.at([0, 3, 1, 2, 5, 4, 2, 0, 3][idx]);
             let small = space < 184.;
             let compact: f32 = if small { 18. } else { 21. };
             let duration = matches!(idx, 3 | 6);
@@ -172,8 +181,15 @@ impl Center {
 }
 
 impl Report {
-    pub(super) fn donut(&self, i: Ink, amount: f32, width: f32, cx: &Cx) -> Div {
-        let rows = self.breakdown.slices(self.detail);
+    pub(super) fn donut(
+        &self,
+        i: Ink,
+        colors: ChartColors,
+        amount: f32,
+        width: f32,
+        cx: &Cx,
+    ) -> Div {
+        let rows = self.breakdown.slices(self.detail, colors);
         let format = self.detail == Distribution::Format;
         let label = if format {
             tr("音乐格式分布")
@@ -298,7 +314,7 @@ impl Report {
             .overflow_hidden()
             .child(contents)
     }
-    pub(super) fn hour_chart(&self, i: Ink, cx: &Cx) -> Div {
+    pub(super) fn hour_chart(&self, i: Ink, colors: ChartColors, cx: &Cx) -> Div {
         let label = tr("24 小时播放分布");
         let chart = BarChart::new(self.hours.into_iter().enumerate())
             .id("hourly-listening")
@@ -310,7 +326,7 @@ impl Report {
             .name(tr("总听歌时长"))
             .tooltip_title(|&(h, _)| format!("{h:02}:00 – {:02}:00", h + 1).into())
             .tooltip_value(|&(_, ms), _| time_span(ms).into())
-            .fill(move |&(_, ms), _, _, _| rgb(if ms > 0 { i.accent } else { i.border }))
+            .fill(move |&(h, ms), _, _, _| rgb(if ms > 0 { colors.hour(h) } else { i.border }))
             .min_length(3.)
             .corner_radii(px(4.))
             .band_tick_count(8)
@@ -333,10 +349,11 @@ impl Report {
 
 #[cfg(test)]
 mod tests {
-    use super::{Breakdown, Distribution, Track, time_span};
+    use super::{Breakdown, ChartColors, Distribution, Ink, Track, time_span};
     use crate::storage::library::{Encoding, Tags};
     #[test]
     fn quality_tracks_encoding_and_sample_resolution_without_counting_bad_files() {
+        let colors = ChartColors::new(Ink::new(0x5264dc, false), false);
         let mut split = Breakdown::default();
         for (n, encoding) in [
             Encoding::Flac,
@@ -367,10 +384,10 @@ mod tests {
             });
         }
         assert_eq!(split.quality, [1, 1, 1, 1]);
-        assert_eq!(split.slices(Distribution::Format).len(), 2);
+        assert_eq!(split.slices(Distribution::Format, colors).len(), 2);
         assert_eq!(
             split
-                .slices(Distribution::Quality)
+                .slices(Distribution::Quality, colors)
                 .iter()
                 .map(|d| d.1)
                 .sum::<usize>(),

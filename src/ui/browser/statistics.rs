@@ -3,7 +3,9 @@
 use super::*;
 use crate::domain::listening::{Period, Totals};
 mod charts;
+mod palette;
 use charts::{Breakdown, Distribution};
+use palette::ChartColors;
 
 #[derive(Clone, Copy)]
 enum Subject {
@@ -114,6 +116,35 @@ impl Center {
     pub(in crate::ui) fn stats(&mut self, width: f32, w: &mut Window, cx: &Cx) -> Div {
         let i = self.i;
         let amount = self.library.report.expanded.frame(w, cx);
+        let colors = ChartColors::new(i, self.c.chart_mono);
+        let mut switch = row()
+            .bg(rgb(i.card))
+            .rounded(px(9.))
+            .p(px(3.))
+            .gap(px(3.))
+            .flex_shrink_0();
+        for (id, mono, label) in [
+            ("chart-color", false, tr("多彩")),
+            ("chart-mono", true, tr("单色")),
+        ] {
+            let on = self.c.chart_mono == mono;
+            switch = switch.child(
+                clickable(id, if on { i.tint } else { i.card }, i.tint)
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .px(px(11.))
+                    .py(px(4.))
+                    .child(
+                        text(label, 13., if on { i.accent } else { i.sub })
+                            .when(on, |d| d.font_weight(FontWeight::SEMIBOLD)),
+                    )
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if s.c.chart_mono != mono {
+                            s.preference(cx, |c| c.chart_mono = mono);
+                        }
+                    })),
+            );
+        }
         let report = &self.library.report;
         let period = report.period;
         let overview = [
@@ -152,10 +183,11 @@ impl Center {
         let mut content = form_scroll("statistics-scroll").gap(px(14.));
         let columns = if width >= 916. { 6 } else { 3 };
         for (n, chunk) in overview[..6].chunks(columns).enumerate() {
-            content = content.child(self.metrics(chunk, n * columns, width / columns as f32, cx));
+            content =
+                content.child(self.metrics(chunk, n * columns, width / columns as f32, colors, cx));
         }
         if amount > 0. {
-            content = content.child(report.donut(i, amount, width, cx));
+            content = content.child(report.donut(i, colors, amount, width, cx));
         }
         let mut ranges = row()
             .gap(px(4.))
@@ -195,8 +227,8 @@ impl Center {
         }
         content = content
             .child(ranges)
-            .child(self.metrics(&overview[6..], 6, width / 3., cx))
-            .child(report.hour_chart(i, cx));
+            .child(self.metrics(&overview[6..], 6, width / 3., colors, cx))
+            .child(report.hour_chart(i, colors, cx));
         for (n, label) in [tr("最常播放"), tr("常听艺术家"), tr("常听专辑")]
             .into_iter()
             .enumerate()
@@ -267,7 +299,7 @@ impl Center {
                                         .h_full()
                                         .w(relative(value as f32 / best as f32))
                                         .rounded_full()
-                                        .bg(rgb(blend(i.accent, i.card, 23))),
+                                        .bg(rgb(colors.at([0, 1, 3][n]))),
                                 ),
                         )
                         .child(
@@ -305,8 +337,13 @@ impl Center {
                     .w_full()
                     .gap(px(9.))
                     .child(title(tr("统计"), 26., i.ink))
+                    .child(switch)
                     .child(grow())
-                    .child(text(tf("更新于 {0}", &[&report.stamp]), 13., i.sub))
+                    .child(
+                        text(tf("更新于 {0}", &[&report.stamp]), 13., i.sub)
+                            .min_w_0()
+                            .truncate(),
+                    )
                     .child(
                         icon_button(
                             "refresh-stats",

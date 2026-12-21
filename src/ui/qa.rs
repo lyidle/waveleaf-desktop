@@ -209,6 +209,10 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "stats-hover",
             "format-chart",
             "quality-chart",
+            "chart-mono",
+            "chart-light",
+            "chart-color",
+            "chart-dark",
             "collapse-chart",
             "range-week",
             "range-month",
@@ -328,8 +332,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         w.simulate_mouse_move(b.center(), cx);
                     })
                     .unwrap(),
-                "format-chart" | "quality-chart" | "collapse-chart" | "range-week"
-                | "range-month" | "range-year" | "range-all" => {
+                "chart-light" | "chart-dark" => view
+                    .update_in(cx, |s, w, cx| {
+                        assert_eq!(s.c.chart_mono, name == "chart-light");
+                        s.select_mode(if name == "chart-light" { 1 } else { 2 }, w, cx);
+                    })
+                    .unwrap(),
+                "chart-mono" | "chart-color" | "format-chart" | "quality-chart"
+                | "collapse-chart" | "range-week" | "range-month" | "range-year" | "range-all" => {
                     cx.update(|w, cx| press(w, cx, name)).unwrap()
                 }
                 "eq-small" => {
@@ -654,7 +664,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             }
             for delay in if matches!(
                 name,
-                "statistics" | "format-chart" | "quality-chart" | "stats-hover"
+                "statistics"
+                    | "format-chart"
+                    | "quality-chart"
+                    | "stats-hover"
+                    | "chart-mono"
+                    | "chart-light"
+                    | "chart-color"
+                    | "chart-dark"
             ) {
                 // Offscreen windows receive no compositor frames. Advance the plot's
                 // real entrance and hover transitions before capturing their final state.
@@ -670,7 +687,14 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 cx.update(|w, cx| {
                     if matches!(
                         name,
-                        "statistics" | "format-chart" | "quality-chart" | "stats-hover"
+                        "statistics"
+                            | "format-chart"
+                            | "quality-chart"
+                            | "stats-hover"
+                            | "chart-mono"
+                            | "chart-light"
+                            | "chart-color"
+                            | "chart-dark"
                     ) {
                         w.simulate_next_frame(cx);
                     }

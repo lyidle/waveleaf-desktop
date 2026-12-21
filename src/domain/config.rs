@@ -23,6 +23,7 @@ pub enum IndexMode {
 pub struct Config {
     pub eq: std::sync::Arc<super::equalizer::Equalizer>,
     pub index_mode: IndexMode,
+    pub chart_mono: bool,
     pub player_style: super::lyrics::PlayerStyle,
     pub desktop: super::lyrics::Desktop,
     pub pinned: bool,
@@ -49,6 +50,7 @@ impl Default for Config {
         Self {
             eq: Default::default(),
             index_mode: IndexMode::Demand,
+            chart_mono: false,
             player_style: Default::default(),
             desktop: Default::default(),
             pinned: true,
