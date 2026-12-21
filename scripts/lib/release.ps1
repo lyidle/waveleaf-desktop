@@ -21,7 +21,7 @@ function Get-ReleaseDirectory([string]$Root, [switch]$SourceOnly, [switch]$Creat
 function Get-WaveleafSourceFiles([string]$Root) {
     $files = @(
         '.gitattributes','.gitignore','.githooks/commit-msg','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
-        'scripts/dev.ps1','scripts/package/all.ps1','scripts/package/windows.ps1','scripts/package/macos.ps1',
+        'scripts/dev.ps1','scripts/lib/reset-package.ps1','scripts/package/all.ps1','scripts/package/windows.ps1','scripts/package/macos.ps1',
         'scripts/package/verify-release.ps1','scripts/package/bundle-source.ps1','scripts/lib/release.ps1',
         'scripts/lib/apple-cross.ps1','scripts/lib/build-tools.ps1','scripts/lib/windows-tools.ps1',
         'scripts/lib/build-uninstall.rs','scripts/lib/uninstall.rs',

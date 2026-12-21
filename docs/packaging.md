@@ -5,13 +5,15 @@
 ## 开发
 
 ```powershell
-pwsh -NoProfile -File scripts/dev.ps1 -Build
+pwsh -NoProfile -File scripts/dev.ps1
 pwsh -NoProfile -File scripts/dev.ps1 -WhatIf
 node scripts/check/locales.mjs
 node scripts/package/verify-native.mjs
 ```
 
-已有开发版时省略 `-Build` 可直接启动。`-WhatIf` 仅预览操作。开发数据默认为 `local/dev-data/`，可用 `WAVELEAF_DATA` 指向独立目录。指定 `-Music` 可向开发配置添加音乐文件夹。
+脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译。`-WhatIf` 仅预览操作。开发数据默认为 `local/dev-data/`，可用 `WAVELEAF_DATA` 指向独立目录。指定 `-Music` 可向开发配置添加音乐文件夹。
+
+**打包前请退出开发版。** `scripts/package/` 下的 `all.ps1`、`windows.ps1` 和 `macos.ps1` 会先清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置也会删除。多架构用 `all.ps1` 一次构建，整批只清理一次。运行 `./scripts/lib/reset-package.ps1 -WhatIf` 可查看范围。仅归档源码或验包不清理。
 
 ## Windows x64 主机
 
@@ -22,7 +24,7 @@ pwsh -NoProfile -File scripts/package/verify-release.ps1
 
 全量入口依次构建 Windows x64、arm64、x86 和 macOS arm64、x86_64。每个目标生成安装包、便携 ZIP，随后创建 `dist/Waveleaf-Source.zip` 和 `dist/SHA256SUMS.txt`，校验 11 个文件。复验时保留本次构建的 `target/` 目录，用于比对组装后的程序、安装器和 Metal 资源。
 
-只构建一个平台时，在 `all.ps1` 后加 `-WindowsOnly` 或 `-MacOnly`，架构分别由 `-WindowsArch`、`-MacArch` 指定。以下两个命令可单独运行。部分构建保留原来的全量清单。
+只构建一个平台时，在 `all.ps1` 后加 `-WindowsOnly` 或 `-MacOnly`，架构分别由 `-WindowsArch`、`-MacArch` 指定。以下两条命令各自开启新的一批，只保留所选架构的产物。
 
 ```powershell
 pwsh -NoProfile -File scripts/package/windows.ps1 -Arch x64

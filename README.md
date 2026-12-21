@@ -90,8 +90,10 @@
 听澜使用 Rust 2024 和 GPUI Kit 构建原生窗口，使用 Rodio、CPAL、Symphonia 与 Lofty 处理音频及标签。准备好[开发环境](docs/build.md#开发环境)后，在仓库根目录运行以下命令。
 
 ```powershell
-pwsh -NoProfile -File scripts/dev.ps1 -Build
+.\scripts\dev.ps1
 ```
+
+脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。**打包会清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置一并清除。**
 
 [构建与检查](docs/build.md) · [打包脚本](docs/packaging.md) · [源码地图](sourcemap/INDEX.md) · [协作规则](AGENTS.md)
 

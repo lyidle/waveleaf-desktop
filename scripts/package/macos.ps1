@@ -2,11 +2,13 @@
 # Windows delegates to an isolated cross compiler. On a Mac, build for rustc's host.
 [CmdletBinding()]
 param(
-    [ValidateSet('arm64','x86_64')][string]$Arch
+    [ValidateSet('arm64','x86_64')][string]$Arch,
+    [Parameter(DontShow)][switch]$InBatch
 )
 $ErrorActionPreference = 'Stop'
 if ($IsWindows) {
     if (!$Arch) { $Arch = 'arm64' }
+    if (!$InBatch) { & "$PSScriptRoot/../lib/reset-package.ps1" }
     $options = @('-Arch', $Arch.ToLowerInvariant())
     & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/../lib/apple-cross.ps1" @options
     if ($LASTEXITCODE) { throw "macOS $Arch cross-build failed" }
@@ -34,6 +36,7 @@ try {
     if ($Arch -and $Arch -ne $nativeArch) {
         throw "Native macOS packaging requires a matching Rust toolchain. Rust host: $triple"
     }
+    if (!$InBatch) { & "$PSScriptRoot/../lib/reset-package.ps1" }
     $env:WAVELEAF_MAC_ARCH = $nativeArch
     $env:MACOSX_DEPLOYMENT_TARGET = '12.0'
     $env:CARGO_TARGET_DIR = Join-Path $root 'target'

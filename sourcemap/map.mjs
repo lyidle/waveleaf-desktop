@@ -47,7 +47,7 @@ const routes = [
     ['桌面快捷方式与归属', 'src/installer/mac_desktop.rs:prepare', 'src/installer/mac_desktop.rs:remove'],
     ['安装与卸载', 'src/installer/deploy.rs:install', 'src/installer/integration.rs:apply', 'src/installer/deploy.rs:uninstall'],
     ['开发与原生界面验收', 'scripts/dev.ps1', 'scripts/check/smoke.ps1', 'src/ui/qa.rs:screens', 'scripts/check/portable.ps1'],
-    ['打包与复验', 'scripts/package/all.ps1', 'scripts/package/bundle-source.ps1', 'scripts/package/verify-release.ps1'],
+    ['打包与复验', 'scripts/package/all.ps1', 'scripts/lib/reset-package.ps1', 'scripts/package/bundle-source.ps1', 'scripts/package/verify-release.ps1'],
     ['源码选取与清单', 'scripts/lib/release.ps1:Get-WaveleafSourceFiles', 'scripts/lib/release.ps1:Test-WaveleafReleaseHashes'],
 ];
 

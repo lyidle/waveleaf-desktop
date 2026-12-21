@@ -9,19 +9,21 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Run on Windows x64. On macOS use pwsh -File scripts/package/macos.ps1.' }
 if ($MacOnly -and $WindowsOnly) { throw 'Choose a single OS or omit both switches to build everything' }
+if ((!$MacOnly -and !$WindowsArch.Count) -or (!$WindowsOnly -and !$MacArch.Count)) { throw 'Specify at least one target architecture for each selected platform' }
 $WindowsArch = @($WindowsArch.ToLowerInvariant() | Select-Object -Unique)
 $MacArch = @($MacArch.ToLowerInvariant() | Select-Object -Unique)
+& "$PSScriptRoot/../lib/reset-package.ps1"
 
 # Child processes keep per-target linker and Cargo settings local.
 if (!$MacOnly) {
     foreach ($arch in $WindowsArch) {
-        & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/windows.ps1" -Arch $arch
+        & "$PSHOME/pwsh.exe" -NoProfile -File "$PSScriptRoot/windows.ps1" -Arch $arch -InBatch
         if ($LASTEXITCODE) { throw "Windows $arch build failed. See the error above." }
     }
 }
 if (!$WindowsOnly) {
     foreach ($arch in $MacArch) {
-        & "$PSScriptRoot/macos.ps1" -Arch $arch
+        & "$PSScriptRoot/macos.ps1" -Arch $arch -InBatch
     }
 }
 if (!$WindowsOnly -and !$MacOnly -and $WindowsArch.Count -eq 3 -and $MacArch.Count -eq 2) {

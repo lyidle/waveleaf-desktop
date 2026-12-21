@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([ValidateSet('x64','arm64','x86')][string]$Arch = 'x64')
+param([ValidateSet('x64','arm64','x86')][string]$Arch = 'x64', [Parameter(DontShow)][switch]$InBatch)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Windows x64 with Rust MSVC required' }
 $Arch = $Arch.ToLowerInvariant()
@@ -8,6 +8,7 @@ $Arch = $Arch.ToLowerInvariant()
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $source = (Resolve-Path -LiteralPath "$PSScriptRoot/../..").Path
+if (!$InBatch) { & "$PSScriptRoot/../lib/reset-package.ps1" }
 function New-WaveleafPortable([string]$Binary,[string]$ZipFile) {
     # Both entries are whitelisted. Never package an existing data directory.
     $zip = [IO.Compression.ZipFile]::Open($ZipFile, [IO.Compression.ZipArchiveMode]::Create)

@@ -16,20 +16,20 @@
 
 ## 开发启动
 
-[dev.ps1](../scripts/dev.ps1) 的 `-Build` 会先构建再启动。只想检查构建计划可用第一行。
+修改源码后退出已打开的开发实例，再运行 [dev.ps1](../scripts/dev.ps1)。第一条命令只预览操作和数据目录。
 
 ```powershell
-pwsh -NoProfile -File scripts/dev.ps1 -Build -WhatIf
-pwsh -NoProfile -File scripts/dev.ps1 -Build
+pwsh -NoProfile -File scripts/dev.ps1 -WhatIf
+pwsh -NoProfile -File scripts/dev.ps1
 ```
 
-已有开发版时，省略 `-Build` 可直接打开。脚本优先查找 `target/debug/`，在 Windows 上还会依次查找当前架构已组装的程序和 `local/preview/`。需要确认运行最新源码时请带上 `-Build`。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
+脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。在 PowerShell 中使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
 
 脚本默认把数据放在 `local/dev-data/`。需要隔离验收时，可在单独的 PowerShell 会话中设置 `WAVELEAF_DATA` 为未使用的绝对路径。下例假设已在 `target/demo-music/` 准备好有权使用的演示音频。`-Music` 会把该文件夹加入这份配置并保存。
 
 ```powershell
 $env:WAVELEAF_DATA = Join-Path (Get-Location).Path 'target/demo-profile'
-pwsh -NoProfile -File scripts/dev.ps1 -Build -Music ./target/demo-music
+pwsh -NoProfile -File scripts/dev.ps1 -Music ./target/demo-music
 ```
 
 数据隔离只覆盖应用数据。登录启动、快捷方式和系统安装仍会影响当前用户。普通开发和截图验收应保持登录启动关闭，使用隔离的测试素材。
@@ -82,9 +82,11 @@ pwsh -NoProfile -File scripts/check/portable.ps1 -Arch x64 -Music ./target/demo-
 
 ## 打包
 
+**打包前请退出开发版。** `scripts/package/` 下的 `all.ps1`、`windows.ps1` 和 `macos.ps1` 会先清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置也会删除。多架构用 `all.ps1` 一次构建，整批只清理一次。运行 `./scripts/lib/reset-package.ps1 -WhatIf` 可查看范围。仅归档源码或验包不清理。
+
 ### Windows x64 主机
 
-[all.ps1](../scripts/package/all.ps1) 依次构建 Windows x64、arm64、x86 与 macOS arm64、x86_64。完整流程会再创建源码包、写入清单并校验。此命令会更新 `dist/`。
+[all.ps1](../scripts/package/all.ps1) 依次构建 Windows x64、arm64、x86 与 macOS arm64、x86_64。完整流程会再创建源码包、写入清单并校验。成品位于 `dist/`。
 
 ```powershell
 pwsh -NoProfile -File scripts/package/all.ps1
@@ -104,7 +106,7 @@ pwsh -NoProfile -File scripts/package/verify-release.ps1 -Platforms arm64
 | [windows.ps1](../scripts/package/windows.ps1) | `x64`、`arm64`、`x86` | 安装 EXE 和便携 ZIP |
 | [macos.ps1](../scripts/package/macos.ps1) 在 Windows 运行 | `arm64`、`x86_64` | 安装 ZIP 和便携 ZIP |
 
-部分构建会更新选中的包，已有的全量清单会保留。再次发布整套文件前，需确保所有产物来自同一份源码，并重建、复验完整清单。
+部分构建只留下所选目标的文件。需要完整清单时运行全量构建。
 
 ### Mac 主机
 
