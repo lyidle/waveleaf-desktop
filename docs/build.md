@@ -23,7 +23,7 @@ pwsh -NoProfile -File scripts/dev.ps1 -WhatIf
 pwsh -NoProfile -File scripts/dev.ps1
 ```
 
-脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。在 PowerShell 中使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
+脚本默认增量编译当前源码，成功后启动 Cargo 本次返回的程序。普通重启保留开发数据。在 PowerShell 中使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译，直接打开默认 `target/debug/` 下的程序。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
 
 脚本默认把数据放在 `local/dev-data/`。需要隔离验收时，可在单独的 PowerShell 会话中设置 `WAVELEAF_DATA` 为未使用的绝对路径。下例假设已在 `target/demo-music/` 准备好有权使用的演示音频。`-Music` 会把该文件夹加入这份配置并保存。
 

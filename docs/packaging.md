@@ -11,7 +11,7 @@ node scripts/check/locales.mjs
 node scripts/package/verify-native.mjs
 ```
 
-脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译。`-WhatIf` 仅预览操作。开发数据默认为 `local/dev-data/`，可用 `WAVELEAF_DATA` 指向独立目录。指定 `-Music` 可向开发配置添加音乐文件夹。
+脚本默认增量编译当前源码，成功后启动 Cargo 本次返回的程序。普通重启保留开发数据。使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译，直接打开默认 `target/debug/` 下的程序。`-WhatIf` 仅预览操作。开发数据默认为 `local/dev-data/`，可用 `WAVELEAF_DATA` 指向独立目录。指定 `-Music` 可向开发配置添加音乐文件夹。
 
 **打包前请退出开发版。** `scripts/package/` 下的 `all.ps1`、`windows.ps1` 和 `macos.ps1` 会先清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置也会删除。多架构用 `all.ps1` 一次构建，整批只清理一次。运行 `./scripts/lib/reset-package.ps1 -WhatIf` 可查看范围。仅归档源码或验包不清理。
 

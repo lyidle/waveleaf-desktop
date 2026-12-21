@@ -93,7 +93,7 @@
 .\scripts\dev.ps1
 ```
 
-脚本默认增量编译当前源码，成功后只启动 `target/debug/` 中的开发版。普通重启保留开发数据。**打包会清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置一并清除。**
+脚本默认增量编译当前源码，成功后启动 Cargo 本次返回的程序。普通重启保留开发数据。**打包会清空本仓的 `dist/` 和 `local/dev-data/`，开发目录中的歌单、索引和设置一并清除。**
 
 [构建与检查](docs/build.md) · [打包脚本](docs/packaging.md) · [源码地图](sourcemap/INDEX.md) · [协作规则](AGENTS.md)
 
