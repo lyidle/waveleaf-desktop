@@ -20,7 +20,6 @@ zh-CN	en	ja
 无法定位应用目录	Couldn’t locate the application folder.	アプリのフォルダーが見つかりません。
 无法定位程序目录	Couldn’t locate the folder containing the executable.	実行ファイルがあるフォルダーが見つかりません。
 便携数据目录不可用	The portable data folder is unavailable.	ポータブル版のデータフォルダーを使用できません。
-无法定位应用数据目录	Couldn’t locate the app’s data folder.	アプリのデータフォルダーが見つかりません。
 无法创建数据目录	Couldn’t create the data folder.	データフォルダーを作成できませんでした。
 锁文件路径已改变	The lock file path has changed.	ロックファイルのパスが変更されました。
 此数据目录已由另一个听澜窗口使用	Another Waveleaf window is already using this data folder.	このデータフォルダーは別のウェーブリーフウィンドウですでに使用されています。

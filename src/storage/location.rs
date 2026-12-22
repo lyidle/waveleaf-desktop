@@ -28,7 +28,8 @@ impl Location {
         ensure!(path.is_absolute() && !path.is_symlink(), tr("数据目录无效"));
         if let Some(dir) = &self.program {
             ensure!(
-                !path.starts_with(dir) && !dir.starts_with(path),
+                (path == self.anchor && path == dir.join("data"))
+                    || (!path.starts_with(dir) && !dir.starts_with(path)),
                 tr("请选择独立的数据目录")
             );
         }

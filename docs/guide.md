@@ -14,7 +14,7 @@
 | Mac · Apple 芯片 | `Waveleaf-macOS-arm64-Setup.zip` | `Waveleaf-macOS-arm64-Portable.zip` |
 | Mac · Intel | `Waveleaf-macOS-x86_64-Setup.zip` | `Waveleaf-macOS-x86_64-Portable.zip` |
 
-**安装版**　在 Windows 打开安装程序。在 Mac 上解开安装 ZIP 或打开本机构建的 DMG，运行 `Waveleaf Setup.app`。选择当前用户可写的安装父目录，向导会新建 `Waveleaf`，遇到同名目录会停止。可以另选数据位置，音乐文件夹可以留到首次打开时再添加。新安装时默认创建桌面快捷方式，Windows 还默认创建开始菜单快捷方式，可分别关闭。Mac 桌面上创建的是指向应用的 Finder 替身。若桌面有同名项目或无法写入，可关闭该选项再试。
+**安装版**　在 Windows 打开安装程序。在 Mac 上解开安装 ZIP 或打开本机构建的 DMG，运行 `Waveleaf Setup.app`。选择当前用户可写的安装父目录，向导会新建 `Waveleaf`，默认将应用数据写入其中的 `data/`。重装到原位置时可以接回卸载时保留的听澜数据。其他同名目录不会被覆盖。可以另选数据位置，音乐文件夹可以留到首次打开时再添加。新安装时默认创建桌面快捷方式，Windows 还默认创建开始菜单快捷方式，可分别关闭。Mac 桌面上创建的是指向应用的 Finder 替身。若桌面有同名项目或无法写入，可关闭该选项再试。
 
 **便携版**　完整解压 `Waveleaf` 文件夹到可写位置，打开其中的 `Waveleaf.exe` 或 `Waveleaf.app`。保留旁边的 `data/portable.flag` 和数据目录。若要搬到另一台设备，请先退出程序，再复制整个文件夹。曲库记住的是绝对路径，盘符或挂载位置变化后需要重新添加音乐目录。
 
@@ -163,7 +163,7 @@ Windows 左键点击托盘图标恢复窗口。右键点击托盘图标，或在
 
 | 使用方式 | 初始位置 |
 | --- | --- |
-| 安装版 | 默认在当前用户的本地应用数据目录。Windows 位于 `%LOCALAPPDATA%` 下，macOS 位于 `~/Library/Application Support` 下。安装时另选父目录会使用其下的 `Waveleaf Data` |
+| 安装版 | 程序目录中的 `data/`，与 `Waveleaf.exe` 或 `Waveleaf.app` 并排。自选数据父目录时使用其下的 `Waveleaf Data`，也可直接选择已有的听澜数据目录 |
 | 便携版 | 与可执行程序或 `Waveleaf.app` 并排的 `data` 文件夹 |
 | 开发版 | 项目内 `local/dev-data/`，打包时清空。开发和验收可通过 `WAVELEAF_DATA` 指定独立绝对路径 |
 

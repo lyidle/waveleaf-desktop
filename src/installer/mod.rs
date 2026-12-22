@@ -114,9 +114,9 @@ impl Install {
         }
     }
     fn data_anchor(&self) -> Result<PathBuf> {
-        self.data
-            .clone()
-            .map_or_else(storage::standard_data_dir, Ok)
+        // None follows the chosen installation, including a different parent.
+        ensure!(self.dir.is_absolute(), tr("数据目录无效"));
+        Ok(self.data.clone().unwrap_or_else(|| self.dir.join("data")))
     }
     fn location(&self) -> Result<storage::Location> {
         Ok(storage::Location::installed(
@@ -194,7 +194,7 @@ mod tests {
             "Applications"
         };
         assert!(spec.dir.ends_with(Path::new(parent).join("Waveleaf")));
-        assert_eq!(spec.data_anchor()?, storage::standard_data_dir()?);
+        assert_eq!(spec.data_anchor()?, spec.dir.join("data"));
         for path in [&spec.dir, &spec.data_anchor()?, &executable(&spec.dir)] {
             assert!(path.is_absolute());
             #[cfg(windows)]

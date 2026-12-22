@@ -1,4 +1,6 @@
 pub mod database;
+#[cfg(windows)]
+pub(crate) mod desktop_icons;
 pub mod diagnostics;
 pub mod files;
 pub mod library;
@@ -83,15 +85,16 @@ fn location_for(exe: &Path) -> Result<Location> {
                 .join("dev-data"),
         ));
     }
-    Ok(Location::standalone(standard_data_dir()?))
-}
-pub fn standard_data_dir() -> Result<PathBuf> {
-    Ok(
-        directories::ProjectDirs::from("dev", "waveleaf", "Waveleaf")
-            .with_context(|| Message::new("无法定位应用数据目录"))?
-            .data_local_dir()
-            .to_owned(),
-    )
+    // An unpackaged release uses a sibling data directory just like the
+    // installed app. Never follow a redirected data directory.
+    let data = home.join("data");
+    if fs::symlink_metadata(&data).is_ok() {
+        ensure!(
+            data.is_dir() && !data.is_symlink() && normal_path(&data)? == data,
+            Message::new("数据目录无效")
+        );
+    }
+    Ok(Location::installed(data, home))
 }
 
 pub struct Store {

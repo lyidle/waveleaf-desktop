@@ -51,7 +51,7 @@ impl Inputs {
             data: path_field::new(data, w, cx),
             music: cx.new(|cx| InputState::new(w, cx).placeholder(tr("暂不添加"))),
             proceed: cx.focus_handle().tab_stop(true),
-            default_data: data.to_owned(),
+            default_data: program.join("data"),
         };
         for slot in [Slot::Program, Slot::Data, Slot::Music] {
             cx.subscribe_in(
@@ -68,7 +68,15 @@ impl Inputs {
                         return;
                     }
                     match event {
-                        InputEvent::Change => s.error = None,
+                        InputEvent::Change => {
+                            s.error = None;
+                            if slot == Slot::Program
+                                && let Ok(path) =
+                                    path_field::parse(&s.inputs.program.read(cx).value())
+                            {
+                                s.follow_program(&program_dir(path), w, cx);
+                            }
+                        }
                         // Let submit detect a rewrite on the same click as Next.
                         // Otherwise the normalized path would disappear immediately.
                         InputEvent::Blur if s.inputs.proceed.is_focused(w) => return,
@@ -153,6 +161,20 @@ fn music_dir(path: &Path) -> Result<PathBuf> {
 }
 
 impl Wizard {
+    /// Editing the program should move only the default profile. In
+    /// particular, keep a manually typed location even before it loses focus.
+    fn follow_program(&mut self, program: &Path, w: &mut Window, cx: &mut Cx) -> bool {
+        let next = program.join("data");
+        if next == self.inputs.default_data {
+            return false;
+        }
+        let value = self.inputs.data.read(cx).value();
+        let automatic = path_field::parse(&value).is_ok_and(|p| {
+            p == self.inputs.default_data || (self.spec.data.is_none() && p == self.displayed_data)
+        });
+        self.inputs.default_data = next.clone();
+        automatic && path_field::set(&self.inputs.data, &next, w, cx)
+    }
     fn set_data(&mut self, anchor: Option<PathBuf>, w: &mut Window, cx: &mut Cx) -> Result<bool> {
         let spec = Install {
             data: anchor,
@@ -160,7 +182,7 @@ impl Wizard {
         };
         let active = spec.data_dir()?;
         if spec.data.is_none() {
-            self.inputs.default_data = active.clone();
+            self.inputs.default_data = spec.dir.join("data");
         }
         self.spec.data = spec.data;
         self.displayed_data = active;
@@ -181,15 +203,16 @@ impl Wizard {
         let path = path_field::parse(&raw)?;
         match slot {
             Slot::Program => {
-                self.spec.dir = program_dir(path);
-                Ok(path_field::set(&self.inputs.program, &self.spec.dir, w, cx))
+                let dir = program_dir(path);
+                let followed = self.follow_program(&dir, w, cx);
+                self.spec.dir = dir;
+                Ok(path_field::set(&self.inputs.program, &self.spec.dir, w, cx) || followed)
             }
             Slot::Data => {
-                let anchor = if path == self.displayed_data {
-                    self.spec.data.clone()
-                } else if path == self.inputs.default_data || path == storage::standard_data_dir()?
-                {
+                let anchor = if path == self.spec.dir.join("data") {
                     None
+                } else if path == self.displayed_data {
+                    self.spec.data.clone()
                 } else {
                     Some(select_data(&path)?)
                 };
@@ -215,10 +238,7 @@ impl Wizard {
     }
 
     pub(super) fn check_locations(spec: &Install, displayed: &Path) -> Result<()> {
-        ensure!(
-            !files::directory(&spec.dir)?,
-            tr("目标已存在。为保护现有数据，请选择另一个父目录，或先卸载已安装的应用。")
-        );
+        cleanup::retained(spec)?;
         ensure!(
             cleanup::locations(spec)?.active == displayed,
             tr("数据位置或文件已改变，请重新打开向导")
@@ -455,6 +475,21 @@ mod tests {
                 program.to_string_lossy()
             );
         });
+        // A manually chosen profile survives a program change. Reset it,
+        // then verify the default follows a different installation root.
+        cx.update(|w, cx| {
+            view.update(cx, |s, cx| {
+                assert_eq!(s.spec.data, Some(root.join("Waveleaf Data")));
+                s.set_data(None, w, cx).unwrap();
+                assert_eq!(s.displayed_data, program.join("data"));
+                path_field::set(&s.inputs.program, &root, w, cx);
+                s.normalize(super::Slot::Program, w, cx).unwrap();
+                s.normalize(super::Slot::Data, w, cx).unwrap();
+                assert_eq!(s.displayed_data, root.join("Waveleaf/data"));
+                assert!(s.spec.data.is_none());
+            });
+        });
+        cx.run_until_parked();
         for (id, button) in [("program", "choose-false"), ("data", "choose-true")] {
             let bounds = cx.debug_bounds(id).unwrap();
             assert!(bounds.right() < cx.debug_bounds(button).unwrap().left());

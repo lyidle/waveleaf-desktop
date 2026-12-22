@@ -73,10 +73,7 @@ pub fn show(remove: bool) -> Result<()> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join("qa");
-        Install {
-            data: Some(root.join("Waveleaf Data")),
-            ..Install::fresh(root.join("Programs").join("Waveleaf"))
-        }
+        Install::fresh(root.join("Programs").join("Waveleaf"))
     } else if remove {
         deploy::current()?.spec
     } else {
