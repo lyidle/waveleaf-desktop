@@ -42,7 +42,7 @@
     <td width="50%" valign="top">
       <a href="docs/player-dark.png"><img src="docs/player-dark.png" alt="深色音乐库和底部切歌、音量与播放设备控件" width="100%"></a><br>
       <strong>从音箱换到耳机</strong><br>
-      鼠标停在底栏的耳机图标上，直接选择输出设备。音量和播放队列也在旁边。<br>
+      点击底栏的耳机图标选择输出设备。音量和播放队列也在旁边。<br>
       <a href="docs/guide.md#播放与歌词">控制播放与同步歌词 →</a>
     </td>
     <td width="50%" valign="top">

@@ -43,7 +43,7 @@ const routes = [
     ['内嵌字体与字形还原', 'src/ui/font.rs:expand', 'src/ui/font/glyphs.rs:restore', 'src/packed.rs', 'scripts/lib/font-pack.mjs', 'scripts/package/font.mjs'],
     ['语言、图标与许可', 'build.rs:main', 'src/i18n/build.rs:generate', 'src/platform/notices.rs:export'],
     ['安装启动器', 'src/installer/bootstrap.rs:unpack', 'src/installer/mac_entry.rs:install', 'src/installer/wizard.rs:show'],
-    ['桌面与托盘图标', 'src/ui/tray/badge.rs', 'src/ui/tray/badge/windows.rs:refresh', 'src/storage/desktop_icons.rs:store', 'src/storage/desktop_icons.rs:release', 'src/ui/tray/badge/macos.rs:refresh'],
+    ['主题色图标、开始菜单和任务栏固定项', 'src/ui/tray/badge.rs:sync', 'src/ui/tray/badge/windows/locations.rs:roots', 'src/ui/tray/badge/windows.rs:refresh', 'src/storage/desktop_icons.rs:store', 'src/storage/desktop_icons.rs:release', 'src/ui/tray/badge/macos.rs:refresh'],
     ['系统托盘与首次关闭', 'src/ui/lifecycle.rs:install', 'src/ui/lifecycle.rs:close_requested', 'src/ui/tray.rs:hide', 'src/ui/tray.rs:show', 'src/ui/tray/flyout.rs:install'],
     ['可编辑路径与安装结果', 'src/ui/path_field.rs', 'src/installer/wizard/paths.rs:editor', 'src/installer/wizard/paths.rs:folder'],
     ['识别已有安装和目录冲突', 'src/installer/wizard/installations.rs:check_destination', 'src/installer/discovery.rs:scan', 'src/installer/discovery/windows.rs:registered', 'src/installer/discovery/macos.rs:registered'],

@@ -188,6 +188,8 @@ impl Center {
             c.desktop.locked = false;
         }
         Self::monitor_lyrics(w, cx);
+        #[cfg(windows)]
+        tray::badge::observe_pins(w, cx);
         let studio = Studio::new(&c, w, cx);
         let i = studio.draft.ink(dark(c.mode, w));
         i.apply(cx);

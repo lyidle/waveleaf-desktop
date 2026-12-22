@@ -42,8 +42,8 @@
 | 内嵌字体与字形还原 | [`ui/font::expand`](../src/ui/font.rs#L43) · [`ui/font/glyphs::restore`](../src/ui/font/glyphs.rs#L25) · [`src/packed.rs`](../src/packed.rs) · [`scripts/lib/font-pack.mjs`](../scripts/lib/font-pack.mjs) · [`scripts/package/font.mjs`](../scripts/package/font.mjs) |
 | 语言、图标与许可 | [`build::main`](../build.rs#L101) · [`i18n/build::generate`](../src/i18n/build.rs#L39) · [`platform/notices::export`](../src/platform/notices.rs#L29) |
 | 安装启动器 | [`installer/bootstrap::unpack`](../src/installer/bootstrap.rs#L26) · [`installer/mac_entry::install`](../src/installer/mac_entry.rs#L19) · [`installer/wizard::show`](../src/installer/wizard.rs#L70) |
-| 桌面与托盘图标 | [`src/ui/tray/badge.rs`](../src/ui/tray/badge.rs) · [`ui/tray/badge/windows::refresh`](../src/ui/tray/badge/windows.rs#L175) · [`storage/desktop_icons::store`](../src/storage/desktop_icons.rs#L48) · [`storage/desktop_icons::release`](../src/storage/desktop_icons.rs#L61) · [`ui/tray/badge/macos::refresh`](../src/ui/tray/badge/macos.rs#L40) |
-| 系统托盘与首次关闭 | [`ui/lifecycle::install`](../src/ui/lifecycle.rs#L60) · [`ui/lifecycle::close_requested`](../src/ui/lifecycle.rs#L130) · [`ui/tray::hide`](../src/ui/tray.rs#L192) · [`ui/tray::show`](../src/ui/tray.rs#L225) · [`ui/tray/flyout::install`](../src/ui/tray/flyout.rs#L141) |
+| 主题色图标、开始菜单和任务栏固定项 | [`ui/tray/badge::sync`](../src/ui/tray/badge.rs#L98) · [`ui/tray/badge/windows/locations::roots`](../src/ui/tray/badge/windows/locations.rs#L36) · [`ui/tray/badge/windows::refresh`](../src/ui/tray/badge/windows.rs#L176) · [`storage/desktop_icons::store`](../src/storage/desktop_icons.rs#L48) · [`storage/desktop_icons::release`](../src/storage/desktop_icons.rs#L61) · [`ui/tray/badge/macos::refresh`](../src/ui/tray/badge/macos.rs#L40) |
+| 系统托盘与首次关闭 | [`ui/lifecycle::install`](../src/ui/lifecycle.rs#L60) · [`ui/lifecycle::close_requested`](../src/ui/lifecycle.rs#L130) · [`ui/tray::hide`](../src/ui/tray.rs#L190) · [`ui/tray::show`](../src/ui/tray.rs#L223) · [`ui/tray/flyout::install`](../src/ui/tray/flyout.rs#L141) |
 | 可编辑路径与安装结果 | [`src/ui/path_field.rs`](../src/ui/path_field.rs) · [`installer/wizard/paths::editor`](../src/installer/wizard/paths.rs#L260) · [`installer/wizard/paths::folder`](../src/installer/wizard/paths.rs#L360) |
 | 识别已有安装和目录冲突 | [`installer/wizard/installations::check_destination`](../src/installer/wizard/installations.rs#L182) · [`installer/discovery::scan`](../src/installer/discovery.rs#L107) · [`installer/discovery/windows::registered`](../src/installer/discovery/windows.rs#L34) · [`installer/discovery/macos::registered`](../src/installer/discovery/macos.rs#L21) |
 | 原位升级与版本保护 | [`installer/wizard/installations::upgrade_candidate`](../src/installer/wizard/installations.rs#L66) · [`installer/discovery::verified_scan`](../src/installer/discovery.rs#L111) · [`installer/maintenance::upgrade`](../src/installer/maintenance.rs#L66) · [`installer/deploy/upgrade::upgrade_with`](../src/installer/deploy/upgrade.rs#L103) · [`installer/deploy/upgrade/switch::switch`](../src/installer/deploy/upgrade/switch.rs#L163) · [`installer/windows::prepare_upgrade`](../src/installer/windows.rs#L101) |
@@ -60,8 +60,8 @@
 
 | 场景 | 测试函数 |
 | --- | --- |
-| 关闭选择与菜单图标 | [`closing_asks_once_and_cancel_keeps_the_decision_open`](../src/ui/mod.rs#L526) |
-| 两组快捷键清空与恢复 | [`clear_shortcuts_requires_confirmation_and_restores_both_scopes`](../src/ui/mod.rs#L376) |
+| 关闭选择与菜单图标 | [`closing_asks_once_and_cancel_keeps_the_decision_open`](../src/ui/mod.rs#L528) |
+| 两组快捷键清空与恢复 | [`clear_shortcuts_requires_confirmation_and_restores_both_scopes`](../src/ui/mod.rs#L378) |
 | 默认快捷方式与安装回滚 | [`new_install_defaults_to_desktop_and_windows_start_menu`](../src/installer/mod.rs#L182) |
 | 路径草稿与完成页只读 | [`setup_paths_keep_drafts_and_finish_readonly`](../src/installer/wizard/paths.rs#L394) |
 | 升级、配置保留与回滚 | [`only_a_single_older_copy_offers_upgrade_and_cancel_keeps_it`](../src/installer/wizard/installations.rs#L228) |
@@ -129,6 +129,7 @@
 | `src/ui/settings/` | [`captions.rs`](../src/ui/settings/captions.rs) · [`storage.rs`](../src/ui/settings/storage.rs) · [`transfer.rs`](../src/ui/settings/transfer.rs) |
 | `src/ui/tray/` | [`badge.rs`](../src/ui/tray/badge.rs) · [`flyout.rs`](../src/ui/tray/flyout.rs) |
 | `src/ui/tray/badge/` | [`macos.rs`](../src/ui/tray/badge/macos.rs) · [`windows.rs`](../src/ui/tray/badge/windows.rs) |
+| `src/ui/tray/badge/windows/` | [`locations.rs`](../src/ui/tray/badge/windows/locations.rs) |
 
 ## 更新与校验
 

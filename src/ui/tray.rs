@@ -15,7 +15,6 @@ mod flyout;
 pub(in crate::ui) use flyout::capture;
 
 struct Tray {
-    badge: std::cell::RefCell<badge::Badge>,
     playback: std::cell::Cell<(bool, bool, bool)>,
     icon: TrayIcon,
     send: async_channel::Sender<Action>,
@@ -123,7 +122,6 @@ pub(super) fn install(cx: &mut App, dispatch: impl Fn(Action, &mut App) + 'stati
         }
     };
     cx.set_global(Tray {
-        badge: Default::default(),
         playback: std::cell::Cell::default(),
         icon,
         send: send.clone(),
