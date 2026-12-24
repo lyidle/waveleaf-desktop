@@ -245,7 +245,9 @@ impl Center {
     }
 
     fn mode_choices(&self, lyrics: bool, current: u8, cx: &Cx) -> Stateful<Div> {
-        let mut modes = segments("appearance-options", self.i).aria_label(tr("外观模式"));
+        let mut modes = segments("appearance-options", self.i)
+            .w_full()
+            .aria_label(tr("外观模式"));
         for (k, (label, icon)) in MODES.into_iter().enumerate() {
             let id = if lyrics {
                 format!("caption-mode-{k}")
@@ -256,6 +258,7 @@ impl Center {
                 k == current as usize,
                 choice(id, tr(label), icon, self.i, k == current as usize)
                     .flex_1()
+                    .px(px(6.))
                     .h(px(30.))
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if current == k as u8 {
@@ -324,6 +327,7 @@ impl Center {
                 on,
                 choice(format!("tone{k}"), tr(label), "", i, on)
                     .flex_1()
+                    .px(px(5.))
                     .h(px(30.))
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if !on {

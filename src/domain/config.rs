@@ -64,6 +64,8 @@ pub struct Config {
     /// None until the main window is closed or the user sets a preference.
     pub minimize_to_tray: Option<bool>,
     pub single_click_open: SingleClick,
+    #[serde(default)]
+    pub typeface: super::typeface::Typeface,
     pub motion_mode: MotionMode,
     pub output: String,
     pub mode: u8,
@@ -93,6 +95,7 @@ impl Default for Config {
             login_owner: None,
             minimize_to_tray: None,
             single_click_open: SingleClick::default(),
+            typeface: Default::default(),
             motion_mode: MotionMode::default(),
             output: String::new(),
             mode: 0,

@@ -44,7 +44,7 @@
     <td width="50%" valign="top">
       <a href="docs/player-dark.png"><img src="docs/player-dark.png" alt="深色音乐库和底部切歌、音量与播放设备控件" width="100%"></a><br>
       <strong>从音箱换到耳机</strong><br>
-      点击底栏的耳机图标选择输出设备。音量和播放队列也在旁边。<br>
+      点击耳机图标选择输出设备，点击音量图标静音或恢复。悬停或滚动可调音量。<br>
       <a href="docs/guide.md#播放与歌词">控制播放与同步歌词 →</a>
     </td>
     <td width="50%" valign="top">
@@ -58,18 +58,20 @@
 
 ## 平台与版本
 
-**0.1.0**　·　Windows x64 安装包 **6.36 MiB**　·　便携包 **7.61 MiB**
+**0.1.0**　·　Windows x64 安装包 **17.62 MiB**　·　便携包 **18.85 MiB**
 
 | 系统 | 架构与格式 | 本次验证 |
 | --- | --- | --- |
 | Windows 10 22H2、Windows 11 | x64、ARM64，Windows 10 另有 x86。EXE 安装包和便携 ZIP | Windows 11 x64 已验证原生界面。三种架构均已构建并检查包内容。 |
 | macOS 12 及以上 | Apple 芯片 arm64、Intel x86_64。安装向导和便携 ZIP | 已交叉构建，检查 Mach-O、载荷与临时签名。未做 Apple 公证和 Mac 实机验证。 |
-| Linux | amd64，DEB 和便携 tar.xz。此批二进制需要 glibc 2.39 及相应运行库 | Debian 13 已检查安装、覆盖安装、卸载和虚拟 X11 窗口。WSL2 另测 Wayland、XWayland 和托盘菜单。 |
+| Linux | amd64，DEB 和便携 tar.xz。此批二进制需要 glibc 2.39 及相应运行库 | Debian 13 已检查安装、覆盖安装和卸载。在隔离的 X11 和 Wayland（labwc）窗口测试最小化、最大化、还原和关闭。WSL2 另测 XWayland 和托盘菜单。 |
 | 鸿蒙电脑 | HarmonyOS 5.1.0，API 18，arm64-v8a。ArkUI 与 Rust 核心 | 已构建未签名 HAP。真机运行需要本地签名，功能范围见[鸿蒙电脑](docs/build.md#鸿蒙电脑)。 |
 
 Linux 还提供 arm64 本机构建入口，本轮未验证该架构。Windows 包未附 Authenticode 签名。[Linux 签名与校验](docs/build.md#linux-签名与校验) · [开发菜单](docs/build.md#开发菜单与隔离验收) · [插件开发](docs/plugins.md) · [手机版](https://github.com/lyidle/waveleaf-mobile)
 
 ## 开始使用
+
+在「设置 → 常规设置 → 界面字体」选择**霞鹜文楷**或 **Mochi Mono**。播放页和桌面歌词各有自己的字体选项，三处默认使用文楷。鸿蒙电脑版在设置中分别选择应用字体和歌词字体。
 
 Windows、macOS 和 Linux 使用 Rust 与 GPUI，鸿蒙电脑使用 ArkUI 与 Rust。手机应用独立维护在 [waveleaf-mobile](https://github.com/lyidle/waveleaf-mobile)。
 
@@ -77,7 +79,7 @@ Windows、macOS 和 Linux 使用 Rust 与 GPUI，鸿蒙电脑使用 ArkUI 与 Ru
 
 - **添加**　点侧栏「文件夹」旁的加号或拖入音乐文件夹。支持 MP3、FLAC、WAV、Ogg Vorbis 和常见 M4A 音频。
 - **播放**　应用音量默认 100%。默认单击专辑或艺术家封面查看曲目。歌曲默认双击播放，歌单和文件夹默认双击打开。可在「设置 → 常规设置 → 列表打开方式」分别设置歌曲与播放队列、歌单与文件夹、艺术家与专辑的单击或双击行为。也可直接选择「播放全部」「随机播放」。右键可插到下一首、加入歌单、查看歌曲信息，也能就地查看艺术家和专辑。点右上角的批量操作可以只播放选中的歌曲。
-- **跟唱**　把同名的 UTF-8 歌词文件放在歌曲旁边，例如 `晚风入海.flac` 和 `晚风入海.lrc`。点底栏封面展开，或打开独立的桌面歌词窗口。歌词默认居中，滚轮可查看上下文。「设置 → 播放器歌词」与封面展开后的「歌词样式」共用设置。桌面歌词默认用「朱砂」，明暗模式跟随应用，可在「设置 → 桌面歌词」单独调整排版、配色和悬停背景。点左下角时间可直接跳转。按住歌词或空白处可将窗口部分拖出屏幕。控制条会留在屏幕内。锁定后鼠标穿透歌词，移到控制条原来的位置，点击锁图标即可解锁。
+- **跟唱**　把同名的 UTF-8 歌词文件放在歌曲旁边，例如 `晚风入海.flac` 和 `晚风入海.lrc`。点底栏封面展开，或打开独立的桌面歌词窗口。歌词默认居中，滚轮可查看上下文。「设置 → 播放器歌词」与封面展开后的「歌词样式」共用设置。桌面歌词默认用「朱砂」，明暗模式跟随应用，可在「设置 → 桌面歌词」单独调整排版、配色和悬停背景。点左下角时间可直接跳转。按住歌词或空白处可将窗口部分拖出屏幕。控制条会留在屏幕内。底栏和托盘都能单独锁定或解锁歌词。锁定后鼠标穿透歌词，移到控制条原来的位置也能解锁。
 
 <details>
 <summary><strong>键盘操作与长列表定位</strong></summary>
@@ -125,4 +127,4 @@ node scripts/dev.mjs --list
 
 ## 许可与致谢
 
-听澜以 [GPL-3.0-only](LICENSE) 提供。应用与安装器使用系统字体，图标来自 [Lucide](assets/LICENSE-LUCIDE)。在「设置 → 关于听澜」可查看应用许可，选择「导出全部」保存完整许可与第三方声明。
+听澜以 [GPL-3.0-only](LICENSE) 提供。字体分别遵循 [霞鹜文楷](assets/OFL-LXGW.txt)与 [Mochi Mono](assets/OFL-Mochi.txt) 随附的 SIL Open Font License 1.1。图标来自 [Lucide](assets/LICENSE-LUCIDE)。在「设置 → 关于听澜」可查看应用许可，选择「导出全部」保存完整许可与第三方声明。

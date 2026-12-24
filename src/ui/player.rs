@@ -213,6 +213,7 @@ impl Center {
         let lines = &self.detail.lines;
         let cfg = self.c.player_style;
         let mut layout = col()
+            .font_family(cfg.typeface.family())
             .relative()
             .left(px(cfg.x as f32))
             .top(px(cfg.y as f32))

@@ -70,7 +70,7 @@ impl Center {
                 if tab == 2 {
                     tr("点击配色即可应用，点击右侧铅笔编辑。")
                 } else {
-                    tr("按住歌词拖动窗口。锁定后，移到控制条原处点击锁图标解锁。")
+                    tr("拖动歌词可移动窗口。点击播放栏的锁图标可解锁，不影响窗口置顶。")
                 },
             )
             .child(self.transfer_actions(
@@ -164,7 +164,7 @@ impl Center {
                 linear_color_stop(rgb(if dark { 0x171c2b } else { 0xfbfaff }), 0.),
                 linear_color_stop(rgb(if dark { 0x2e3248 } else { 0xe3eafb }), 1.),
             ))
-            .child(caption(layout, rows))
+            .child(caption(layout, rows).font_family(d.typeface.family()))
     }
 
     fn behavior_settings(&self, cx: &Cx) -> Stateful<Div> {
@@ -298,6 +298,7 @@ impl Center {
                     )),
                 ),
         );
+        body = body.child(self.font_selector(super::FontTarget::Desktop, i, cx));
         for (n, label, v, min, max) in [
             (0, tr("字号"), layout.size, 16, 68),
             (1, tr("不透明度（%）"), layout.opacity, 10, 100),

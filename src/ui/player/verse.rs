@@ -100,6 +100,7 @@ impl Center {
         let gap = px(cfg.gap as f32);
         let step = f32::from(line_height + gap);
         let mut style = w.text_style();
+        style.font_family = cfg.typeface.family().into();
         style.font_weight = FontWeight::SEMIBOLD;
         let subtitles = |n: usize| {
             let extra = &lines.extra[n];

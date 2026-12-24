@@ -45,10 +45,12 @@ export function checkEmbeddedAssets(program, { target, metalSource = false }) {
             '9a2de20ad6b1b87b1dd0537dc8eafeb8dfe6a942b0c4d9e1c68366c8c7ecb600') matched++;
     }
     assert.equal(matched, 1, 'Missing, duplicated or stale illustration');
+    check('assets/LXGWWenKai-Regular.packed.br');
+    check('assets/MochiMono-Regular.otf.br');
     const notices = brotliDecompressSync(check('assets/THIRD-PARTY.txt.br')).toString('utf8');
     const project = readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8').replace(/\r\n/g,'\n').trim();
     assert(notices.includes('\n[1]\n' + project + '\n'), 'Missing Waveleaf license');
-    for (const label of ['Waveleaf · GPL-3.0-only', 'Lucide Icons', 'gpui-kit 1.0.0', 'rodio 0.21.1', 'cpal 0.16.0', 'lofty 0.26.0']) {
+    for (const label of ['Waveleaf · GPL-3.0-only', 'Lucide Icons', 'LXGW WenKai', 'Mochi Mono', 'gpui-kit 1.0.0', 'rodio 0.21.1', 'cpal 0.16.0', 'lofty 0.26.0']) {
         assert(notices.includes(label), 'Missing notice ' + label);
     }
     if (metalSource) {

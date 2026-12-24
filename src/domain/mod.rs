@@ -16,3 +16,4 @@ pub(crate) mod tones;
 
 pub mod plugins;
 pub mod transfer;
+pub(crate) mod typeface;

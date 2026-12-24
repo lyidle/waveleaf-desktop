@@ -144,6 +144,7 @@ impl Center {
         }
         if matches!(part, Part::All | Part::General) {
             self.c.motion_mode.apply(cx);
+            crate::ui::font::activate(cx, self.c.typeface);
             self.apply_player_settings();
             if output != self.c.output {
                 self.choose_output(&output, cx);

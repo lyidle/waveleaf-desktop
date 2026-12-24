@@ -546,6 +546,13 @@ impl Render for Center {
         }
         let detail = self.detail.progress(w, cx);
         self.regions.expansion = detail;
+        // Register a second face only for a visible lyric surface.
+        if detail > 0. || self.page == Page::PlayerLyrics {
+            font::registered(cx, self.c.player_style.typeface);
+        }
+        if self.page == Page::Desktop && self.captions.tab != 0 {
+            font::registered(cx, self.c.desktop.typeface);
+        }
         let page = if self.captions.draft.is_some() {
             11
         } else if self.studio.editing.is_some() {
@@ -606,7 +613,7 @@ impl Render for Center {
             .id("waveleaf")
             .size_full()
             .track_focus(&self.focus)
-            .font_family(font::FAMILY)
+            .font_family(font::family(cx))
             .text_size(px(15.))
             .text_color(rgb(i.ink))
             .bg(rgb(i.card))

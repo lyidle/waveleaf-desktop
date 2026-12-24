@@ -1,3 +1,5 @@
+mod typefaces;
+pub(super) use typefaces::FontTarget;
 mod captions;
 mod navigation;
 pub(super) mod plugins;
@@ -308,7 +310,7 @@ impl Center {
             .unwrap_or_default();
         let target = cx.weak_entity();
         let starts = panel(i).child(
-            login_choices(selected, i, move |mode, cx| {
+            login_choices_enabled(selected, i, !self.setting_busy, move |mode, cx| {
                 let _ = target.update(cx, |s, cx| s.choose_login(mode, cx));
             })
             .when(self.setting_busy, |d| d.opacity(0.55)),
@@ -427,6 +429,7 @@ impl Center {
                             .gap(px(13.))
                             .pr(px(RAIL + 7.))
                             .child(opening)
+                            .child(panel(i).child(self.font_selector(FontTarget::Interface, i, cx)))
                             .child(panel(i).child(
                                 row().gap(px(12.))
                                     .child(col().flex_1().min_w_0().gap(px(5.))

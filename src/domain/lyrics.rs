@@ -14,6 +14,8 @@ pub enum Align {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerStyle {
+    #[serde(default)]
+    pub typeface: super::typeface::Typeface,
     pub size: i32,
     pub gap: i32,
     pub x: i32,
@@ -25,6 +27,7 @@ pub struct PlayerStyle {
 impl Default for PlayerStyle {
     fn default() -> Self {
         Self {
+            typeface: Default::default(),
             size: 23,
             gap: 9,
             x: 0,
@@ -237,6 +240,8 @@ impl Layout {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
+    #[serde(default)]
+    pub typeface: super::typeface::Typeface,
     pub topmost: bool,
     pub background: u32,
     pub transparency: u8,
@@ -255,14 +260,15 @@ pub struct Desktop {
 impl Default for Desktop {
     fn default() -> Self {
         Self {
+            typeface: Default::default(),
             topmost: true,
             background: 0x647ea8,
             transparency: 42,
             hide_full: true,
-            hide_paused: false,
+            hide_paused: true,
             progressive: true,
             locked: false,
-            remember: false,
+            remember: true,
             offset: 0,
             mode: None,
             layouts: [Layout::new(false), Layout::new(true)],
@@ -475,6 +481,7 @@ impl Desktop {
     }
 
     pub fn reset_layout(&mut self, mode: usize) {
+        self.typeface = Default::default();
         self.layouts[mode] = Layout {
             colors: self.layouts[mode].colors,
             ..Layout::new(mode == 1)
@@ -575,6 +582,26 @@ mod tests {
         assert!(d.themes.iter().all(|t| !t.preset()));
         assert_eq!(d.layouts.map(|l| l.colors), PRESETS[0].1);
         d.validate()
+    }
+
+    #[test]
+    fn desktop_behavior_defaults_and_reset_only_leave_position_unlocked() {
+        let defaults = Desktop::default();
+        assert!(defaults.topmost && defaults.hide_full && defaults.hide_paused);
+        assert!(defaults.progressive && defaults.remember);
+        assert!(!defaults.locked);
+
+        let mut custom = Desktop {
+            topmost: false,
+            hide_full: false,
+            hide_paused: false,
+            progressive: false,
+            remember: false,
+            locked: true,
+            ..defaults.clone()
+        };
+        custom.reset_behavior();
+        assert_eq!(custom, defaults);
     }
 
     #[test]

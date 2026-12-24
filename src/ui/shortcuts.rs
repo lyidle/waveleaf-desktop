@@ -448,7 +448,7 @@ impl Center {
             Cmd::Previous | Cmd::PrevGlobal => self.skip(true, false, cx),
             Cmd::Next | Cmd::NextGlobal => self.skip(false, false, cx),
             Cmd::Lyrics => self.toggle_desktop(w, cx),
-            Cmd::LockLyrics => self.preference(cx, |c| c.desktop.locked ^= true),
+            Cmd::LockLyrics => self.toggle_lyrics_lock(cx),
             Cmd::Queue => self.toggle_queue(cx),
             Cmd::Equalizer => self.toggle_eq(cx),
             Cmd::EnableEq => self.eq_power(cx),
@@ -480,17 +480,8 @@ impl Center {
 
             Cmd::Mute => self.mute(cx),
             Cmd::Detail => self.toggle_detail(w, cx),
-            Cmd::Louder | Cmd::Softer => {
-                let v = self.volume();
-                self.change_volume(
-                    if cmd == Cmd::Louder {
-                        (v + 5).min(100)
-                    } else {
-                        v.saturating_sub(5)
-                    },
-                    cx,
-                );
-            }
+            Cmd::Louder => self.adjust_volume(5, cx),
+            Cmd::Softer => self.adjust_volume(-5, cx),
             Cmd::Find => {
                 self.show_page(Page::Library, w, cx);
                 self.library.input.focus_handle(cx).focus(w, cx);

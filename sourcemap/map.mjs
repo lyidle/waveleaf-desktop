@@ -14,6 +14,7 @@ const routes = [
     ['局部与全局快捷键', 'src/domain/shortcuts.rs', 'src/ui/shortcuts.rs:shortcut', 'src/ui/native_keys.rs:replace', 'src/ui/native_keys.rs:reconcile'],
     ['弹出菜单与文件选择', 'src/ui/popup.rs:open', 'src/ui/picker.rs:pick', 'src/ui/popup/tests.rs', 'src/ui/picker/flow.rs'],
     ['窗口与键盘', 'src/ui/shell.rs:keyboard', 'src/ui/browser.rs:browser', 'src/ui/library.rs:locate'],
+    ['界面、播放器和桌面歌词字体', 'src/domain/typeface.rs', 'src/ui/font.rs:activate', 'src/ui/settings/typefaces.rs:font_selector', 'src/ui/font/resources.rs:full_faces_restore_byte_for_byte'],
     ['打开方式与选中项目', 'src/ui/settings.rs:general', 'src/ui/library.rs:click_item', 'src/ui/browser/groups.rs', 'src/ui/browser/statistics.rs', 'src/ui/player/bar.rs'],
     ['添加目录与标签缓存', 'src/ui/library.rs:add_roots', 'src/storage/library.rs:run','src/storage/tag_index.rs:publish', 'src/ui/library.rs:accept_scan'],
     ['搜索、收藏与最近播放', 'src/ui/library.rs:filter', 'src/ui/library.rs:favorite', 'src/domain/config.rs:remember'],
@@ -48,6 +49,7 @@ const routes = [
     ['插件中心与歌词配色订阅', 'src/ui/settings/plugins.rs:plugin_page', 'src/ui/settings/plugins/card.rs', 'src/domain/plugins/registry.rs', 'src/domain/plugins/source.rs', 'src/domain/plugins/action.rs', 'plugins/catalog.tsv', 'scripts/check/plugins.mjs'],
     ['Linux 窗口、托盘与播放键', 'src/linux.rs', 'src/linux/desktop_entry.rs', 'src/ui/tray/linux.rs', 'src/ui/media/linux/mod.rs', 'src/ui/media/linux/player.rs', 'src/ui/player/desktop/native/linux.rs', 'scripts/package/linux.mjs'],
     ['鸿蒙电脑、原生播放器与歌词', 'harmony/entry/src/main/ets/pages/Index.ets', 'harmony/entry/src/main/ets/pages/Player.ets', 'harmony/entry/src/main/ets/pages/Plugins.ets', 'harmony/core/src/product.rs', 'harmony/core/src/lrc.rs', 'harmony/build.sh'],
+    ['鸿蒙完整字体与进程内注册', 'harmony/entry/src/main/ets/common/Fonts.ets', 'harmony/prepare-brotli.mjs', 'harmony/entry/src/main/cpp/font_decode.h', 'harmony/entry/src/main/cpp/fonts.cpp'],
     ['语言、图标与许可', 'build.rs:main', 'src/i18n/build.rs:generate', 'src/platform/notices.rs:export'],
     ['安装启动器', 'src/installer/bootstrap.rs:unpack', 'src/installer/mac_entry.rs:install', 'src/installer/wizard.rs:show'],
     ['主题色图标、开始菜单和任务栏固定项', 'src/ui/tray/badge.rs:sync', 'src/ui/tray/badge/windows/locations.rs:roots', 'src/ui/tray/badge/windows.rs:refresh', 'src/storage/desktop_icons.rs:store', 'src/storage/desktop_icons.rs:release', 'src/ui/tray/badge/macos.rs:refresh'],
@@ -63,9 +65,9 @@ const routes = [
     ['桌面快捷方式与归属', 'src/installer/mac_desktop.rs:prepare', 'src/installer/mac_desktop.rs:remove'],
     ['安装与卸载', 'src/installer/deploy.rs:install', 'src/installer/integration.rs:apply', 'src/installer/deploy.rs:uninstall'],
     ['保留数据后原位重装', 'src/installer/cleanup.rs:retained', 'src/installer/deploy/publish.rs:install', 'src/installer/deploy/publish.rs:a_late_collision_restores_the_staged_files_and_never_touches_user_data'],
-    ['命令行开发菜单与隔离验收', 'scripts/dev.mjs', 'scripts/dev/menu.mjs', 'scripts/dev/actions.mjs', 'scripts/dev/run.mjs', 'scripts/dev/windows.mjs', 'scripts/dev/desktop.ps1', 'scripts/dev/desktop.cs', 'scripts/dev/direct.ps1', 'scripts/dev/linux.mjs', 'scripts/dev/test.mjs'],
+    ['命令行开发菜单与隔离验收', 'scripts/dev.mjs', 'scripts/dev/menu.mjs', 'scripts/dev/actions.mjs', 'scripts/dev/run.mjs', 'scripts/dev/windows.mjs', 'scripts/dev/desktop.ps1', 'scripts/dev/desktop.cs', 'scripts/dev/direct.ps1', 'scripts/check/captions.ps1', 'scripts/dev/captions.cs', 'scripts/dev/linux.mjs', 'scripts/dev/test.mjs'],
     ['Linux 验签与本机签名备份', 'scripts/package/sign-linux.mjs', 'scripts/signing/gpg.mjs', 'scripts/signing/backup.ps1', 'scripts/signing/vault.ps1', 'scripts/signing/archive.ps1'],
-    ['开发与原生界面验收', 'scripts/dev.ps1', 'scripts/check/smoke.ps1', 'src/ui/qa.rs:screens', 'scripts/check/portable.ps1'],
+    ['开发与原生界面验收', 'scripts/dev.ps1', 'scripts/check/smoke.ps1', 'src/ui/qa.rs:screens', 'scripts/check/portable.ps1', 'scripts/lib/player-buttons.ps1'],
     ['打包与复验', 'scripts/package/all.ps1', 'scripts/lib/reset-package.ps1', 'scripts/package/bundle-source.ps1', 'scripts/package/verify-release.ps1'],
     ['源码选取与清单', 'scripts/lib/release.ps1:Get-WaveleafSourceFiles', 'scripts/lib/release.ps1:Test-WaveleafReleaseHashes'],
 ];
@@ -192,7 +194,7 @@ function main() {
         (previous && !lstatSync(join(root, output)).isFile())) {
         throw Error('地图入口必须是普通文件 sourcemap/INDEX.md，注意大小写');
     }
-    for (const path of ['plugins/catalog.tsv', 'harmony/build.sh']) {
+    for (const path of ['plugins/catalog.tsv', 'harmony/build.sh', 'harmony/prepare-brotli.mjs', 'harmony/entry/src/main/cpp/font_decode.h', 'harmony/entry/src/main/cpp/fonts.cpp']) {
         if (!existsSync(join(root, path))) throw Error('缺少资源 ' + path);
         files.add(path);
     }

@@ -53,3 +53,6 @@ GNU GPL 第 3 版 · GPL-3.0-only	GNU GPL version 3 · GPL-3.0-only	GNU GPL 第 
 导出全部	Export all	すべて書き出す
 调整列表操作、界面动效、播放设备和启动选项。	Set list actions, animations, audio output and startup options.	リストの操作、アニメーション、再生デバイス、起動時の動作を設定します。
 支持提前启动的桌面会优先启动应用，其他桌面按常规方式启动。	Desktops that support early startup launch the app sooner. Other desktops start it normally.	早期起動に対応したデスクトップでは優先的に、それ以外では通常どおり起動します。
+界面字体	Interface font	画面のフォント
+霞鹜文楷	LXGW WenKai	LXGW WenKai
+歌词字体	Lyrics font	歌詞のフォント

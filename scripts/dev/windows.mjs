@@ -31,6 +31,7 @@ export function windowsReleaseQA(env) {
     run('pwsh', ['-NoProfile', '-File', 'scripts/package/verify-release.ps1'], { env })
     const folder = fixture(scratch())
     for (const arch of targets) {
-        run('pwsh', ['-NoProfile', '-File', 'scripts/check/portable.ps1', '-Arch', arch, '-Music', folder], { env })
+        run('pwsh', ['-NoProfile', '-File', 'scripts/check/captions.ps1', '-Arch', arch], { env })
+        run('pwsh', ['-NoProfile', '-File', 'scripts/check/portable.ps1', '-Arch', arch, '-Music', folder, '-CheckButtons'], { env })
     }
 }

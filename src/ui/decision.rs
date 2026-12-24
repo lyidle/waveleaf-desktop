@@ -135,8 +135,6 @@ pub(super) struct Question {
     pub alternative: Option<&'static str>,
 }
 
-const FAMILY: &str = super::font::FAMILY;
-
 struct Prompt {
     extent: Size<Pixels>,
     inline: bool,
@@ -152,7 +150,9 @@ impl Question {
         // Match the detail style and subtract the card insets. Leave a little
         // room for word wrapping, glyph fallback and fractional display scaling.
         let content = (width - px(50.)).max(px(20.));
-        let mut wrapper = cx.text_system().line_wrapper(font(FAMILY), px(14.));
+        let mut wrapper = cx
+            .text_system()
+            .line_wrapper(font(super::font::family(cx)), px(14.));
         let mut lines = 0usize;
         for line in self.detail.lines() {
             lines += 1 + wrapper
@@ -295,7 +295,7 @@ impl Render for Prompt {
             .border_color(colors.border)
             .bg(colors.background)
             .text_color(colors.foreground)
-            .font_family(FAMILY)
+            .font_family(super::font::family(cx))
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 let m = e.keystroke.modifiers;
                 if m.alt || m.platform || m.control {

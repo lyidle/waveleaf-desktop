@@ -43,6 +43,7 @@ if (mode === 'create') {
     console.log(JSON.stringify({
       roots:rows('SELECT path FROM roots ORDER BY position'),
       recent:rows('SELECT path FROM recent JOIN songs ON song=id ORDER BY position'),
+      lyricsLocked:JSON.parse(db.prepare("SELECT value FROM preferences WHERE key='desktop'").get().value).locked,
       volume:Number(db.prepare("SELECT value FROM preferences WHERE key='volume'").get().value),
       tracks:db.prepare('SELECT path FROM metadata JOIN songs ON song=id ORDER BY path').all(),
     }))

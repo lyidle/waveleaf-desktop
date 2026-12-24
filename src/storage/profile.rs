@@ -55,6 +55,7 @@ fn save_options(tx: &Transaction<'_>, c: &Config) -> Result<()> {
         })*}
     }
     options!(write_keys);
+    write_keys!(typeface);
     ensure!(size < 16 * 1024 * 1024, Message::new("设置项过多"));
     Ok(())
 }
@@ -77,6 +78,9 @@ fn read_options(db: &Connection, c: &mut Config) -> Result<()> {
     // Scanning may create the index before the very first settings save.
     if keys.is_empty() {
         return Ok(());
+    }
+    if let Some(value) = keys.remove("typeface") {
+        c.typeface = serde_json::from_str(&value)?;
     }
     let mut take = |key: &str| keys.remove(key).context(Message::new("音乐库配置无效"));
     macro_rules! read_keys {

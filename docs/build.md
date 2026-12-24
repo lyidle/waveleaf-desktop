@@ -28,7 +28,7 @@ node scripts/dev/test.mjs
 | `-Music <目录>` | 在 PowerShell 开发入口追加自己的音频目录，例如 `.\scripts\dev.ps1 -Music D:\Audio`。界面验收默认生成三份静音 PCM 数据和定时文本。 |
 | `check` | 检查资源和地图，运行格式检查、工作区测试与 Clippy。 |
 | `windows-qa` | 每轮新建 `target/qa/check-…/`。使用 qa 功能编译，检查安装向导和主界面，保留 PNG 截图。 |
-| `windows-release-qa` | 使用本机可信的完整 `dist/` 和对应构建目录，先核对源码与文件摘要，再隔离运行。解压正式便携版，扫描静音样本，检查切歌、暂停与历史。 x64 主机同时检查 x86。测试数据库由 Rust 单元测试生成当前选项，需要 Rust 工具链和含 node:sqlite 的 Node.js。 |
+| `windows-release-qa` | 使用本机可信的完整 `dist/` 和对应构建目录，先核对源码与文件摘要，再隔离运行。解压正式便携版，检查最小化、最大化、还原和关闭。扫描静音样本，验证音量滚轮、静音和恢复、桌面歌词显隐与锁定。测试会在应用音量归零后再检查播放、切歌和历史。x64 主机同时检查 x86。测试数据库由 Rust 单元测试生成当前选项，需要 Rust 工具链和含 node:sqlite 的 Node.js。 |
 | `linux-build` | 在 Linux 上用本机架构生成 DEB 和便携包。 |
 | `linux-qa` | 在 Linux 上比较两个包的可执行文件，再启动独立的 X11 会话，检查菜单文件、窗口操作，保存截图和进程采样。 |
 | `linux-verify` / `linux-sign` | 用公开指纹校验发布文件，或用发布者的本地私钥签名并复验。 |
@@ -38,6 +38,14 @@ node scripts/dev/test.mjs
 命令行直接执行 `node scripts/dev.mjs <命令>`，追加 `--plan` 只显示执行步骤。终端交互、任务定义和平台验收分别维护在 [scripts/dev/](../scripts/dev/)。仅本机使用的配置写在忽略的 `local/dev.json`，同名设置优先于环境变量。可选项为 `APP_SIGNING_HOME`、`LINUX_ARCH`、`LINUX_DIST` 和 `WAVELEAF_TEST_MUSIC`。签名目录使用绝对路径。本机配置不写密码。
 
 Linux 界面检查另需 Xvfb、xauth、Openbox、dbus-run-session、xdotool、xprop、ImageMagick、Vulkan 驱动与中文字体。用 `linux-build` 生成的包可直接验收，也可将 `LINUX_DIST` 指到本次的包目录。窗口测试在虚拟显示器内发送输入。WSLg、托盘和系统媒体会话需要单独验证。
+
+## 完整字体与窗口验收
+
+[霞鹜文楷](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530)与 [Mochi Mono](https://github.com/Euphrosina/mochi-mono) 两个 Regular 原文件合计 33.13 MiB。桌面程序内置约 11.26 MiB 的无损压缩数据。文楷按字形数据的类型重新排列字节，读入时还原原始顺序。Mochi Mono 直接压缩。两者都保留字形、布局表和元数据。每个进程按需注册字体，多窗口复用已加载的字库。切换后两套可能同时驻留至应用退出。
+
+运行 `node scripts/package/fonts.mjs` 可离线验证两个原文件的 SHA-256。复现压缩资源时，将原始的 `LXGWWenKai-Regular.ttf`、`MochiMono-Regular.otf` 放进同一目录，执行 `node scripts/package/fonts.mjs --pack <目录>`。更换字体版本需要同步核对布局、长度和摘要。
+
+`windows-release-qa` 在独立桌面运行 [窗口按钮检查](../scripts/check/captions.ps1)，分别发送客户区和非客户区点击。检查最大化、还原、最小化、关闭确认和 Esc 取消。Linux 在独立 X11 会话中检查同一组窗口动作。macOS 使用系统原生窗口按钮。
 
 ## Linux 签名与校验
 
@@ -99,7 +107,7 @@ cargo test --locked --all-features
 
 ### 资源与局部刷新
 
-- [界面字体](../src/ui/font.rs)来自操作系统。Windows 使用 Microsoft YaHei UI，macOS 使用苹方，Linux 优先使用 Noto Sans CJK SC。应用和安装向导共用字体设置。
+- [界面字体](../src/ui/font.rs)与歌词共用按需注册的字体资源，应用、播放页歌词和桌面歌词独立保存所选字体。
 - [曲库扫描](../src/storage/library.rs)在缓存全部命中时复用已有索引。重扫仍会检查外置歌词和封面。可用 `cargo test --locked --features qa warm_scan_keeps` 运行 5,000 首合成样本的回归测试。
 - [播放区域](../src/ui/regions.rs)分开刷新进度、歌词和曲库。用 `cargo test --locked --features qa position_refreshes_only` 检查进度更新与歌词换行是否触发多余的列表渲染。
 
@@ -219,6 +227,8 @@ node scripts/package/linux.mjs
 验收时分别检查主窗口最小化、最大化、还原、边缘缩放和托盘。托盘依赖桌面环境提供 StatusNotifierItem 支持。还需检查 MPRIS、音频输出、桌面歌词置顶与鼠标穿透。全局热键和窗口定位需分别在 X11 与实际 Wayland 合成器验证。不要从 X11 的结果推断 Wayland 权限。
 
 ## 鸿蒙电脑
+
+首次构建还需 `curl` 与 `tar`。[准备脚本](../harmony/prepare-brotli.mjs)下载固定版本的 [Brotli 1.2.0](https://github.com/google/brotli/releases/tag/v1.2.0)，核对 SHA-256 后只编译解码器。离线构建可将 `BROTLI_ARCHIVE` 指向同一份 `v1.2.0` 源码压缩包的绝对路径。HAP 里只存压缩字库。选择字体时，工作线程从资源流还原整份文件，再注册到当前进程并检查实际字形来源。
 
 [ArkUI 页面](../harmony/entry/src/main/ets/pages/Index.ets)调用独立的 [Rust 核心](../harmony/core/src/lib.rs)。入口包含系统文件选择、音频播放、队列、封面和歌词。系统能力不足时显示文件名，后台播放还取决于设备授权。与桌面共享[插件清单](../plugins/catalog.tsv)及[校验代码](../src/domain/plugins/registry.rs)。GPUI 窗口与桌面系统集成不进入该 HAP。
 

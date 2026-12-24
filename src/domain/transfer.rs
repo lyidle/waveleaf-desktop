@@ -74,6 +74,7 @@ pub enum Payload {
         login: Login,
         minimize_to_tray: Option<bool>,
         single_click_open: SingleClick,
+        typeface: crate::domain::typeface::Typeface,
         motion_mode: MotionMode,
         output: String,
         volume: u8,
@@ -102,6 +103,7 @@ impl Payload {
                 login: c.login,
                 minimize_to_tray: c.minimize_to_tray,
                 single_click_open: c.single_click_open,
+                typeface: c.typeface,
                 motion_mode: c.motion_mode,
                 output: c.output.clone(),
                 volume: c.volume,
@@ -190,6 +192,7 @@ impl Payload {
                 login,
                 minimize_to_tray,
                 single_click_open,
+                typeface,
                 motion_mode,
                 ref output,
                 volume,
@@ -202,6 +205,7 @@ impl Payload {
                 next.login = login;
                 next.minimize_to_tray = minimize_to_tray;
                 next.single_click_open = single_click_open;
+                next.typeface = typeface;
                 next.motion_mode = motion_mode;
                 next.output = output.clone();
                 next.volume = volume;
@@ -245,6 +249,7 @@ mod tests {
                 lists: true,
                 cards: false,
             },
+            typeface: crate::domain::typeface::Typeface::MochiMono,
             motion_mode: MotionMode::Off,
             login_owner: Some("local identity".into()),
             ..Default::default()

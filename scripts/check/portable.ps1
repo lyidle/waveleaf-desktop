@@ -5,7 +5,8 @@
 param(
     [Parameter(Mandatory)][string]$Music,
     [ValidateSet('x64','arm64','x86')][string]$Arch = 'x64',
-    [switch]$PreparePreview
+    [switch]$PreparePreview,
+    [switch]$CheckButtons
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:NATIVE_QA_DESKTOP) {
@@ -36,6 +37,37 @@ public static class WaveleafProbe {
         var name = new StringBuilder(128);
         GetClassName(hwnd, name, name.Capacity);
         return pid == id && name.ToString() == "Zed::Window";
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Bounds { public int L,T,R,B; }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X,Y; }
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Point point);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Bounds bounds);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    public static int[] Layout(IntPtr h,int id) {
+        if (!Owns(h,id) || !GetClientRect(h,out var b)) throw new Exception("Missing test player");
+        return new[]{ b.R,b.B,(int)GetDpiForWindow(h) };
+    }
+    public static bool Draw(IntPtr h,int id,IntPtr dc) => Owns(h,id) && PrintWindow(h,dc,3);
+    public static void Pointer(IntPtr h,int id,int x,int y,int wheel,bool hover) {
+        var point = new Point { X=x,Y=y };
+        void Send(uint message,int value) {
+            var xy=(IntPtr)((point.Y<<16)|(point.X&65535));
+            if (!Owns(h,id) || !PostMessageW(h,message,(IntPtr)value,xy))
+                throw new Exception("Missing control in test player");
+        }
+        Send(0x200,0);
+        if (hover) return;
+        System.Threading.Thread.Sleep(120);
+        if (wheel!=0) {
+            if (!ClientToScreen(h,ref point)) throw new Exception("Missing origin");
+            Send(0x20a,wheel<<16);
+        } else {
+            Send(0x201,1);
+            System.Threading.Thread.Sleep(48);
+            Send(0x202,0);
+        }
     }
     public static IntPtr Player(Process process) {
         IntPtr found = IntPtr.Zero;
@@ -113,6 +145,10 @@ try {
     Write-Output "Windows $Arch portable opened and scanned $($tracks.Count) tracks in $elapsed ms."
     if (!$PreparePreview) {
         if ($cfg.volume -ne 0 -or $tracks.Count -lt 2) { throw 'Use a folder with two playable songs' }
+        if ($CheckButtons) {
+            . "$PSScriptRoot/../lib/player-buttons.ps1"
+            Test-WaveleafButtons $process $window $settings
+        }
         foreach ($step in @(@(32,0),@(39,1),@(37,0))) {
             if (![WaveleafProbe]::Key($window,$process.Id,$step[0])) { throw 'Cannot send playback key' }
             $timer.Restart()

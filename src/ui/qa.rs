@@ -215,6 +215,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "rapid",
             "dark",
             "volume-panel",
+            "volume-bridge",
             "volume",
             "volume-zero",
             "output-flyout",
@@ -279,9 +280,26 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "about",
         ] {
             match name {
-                "desktop-open" | "desktop-close" => {
-                    cx.update(|w, cx| press(w, cx, "desktop-lyrics")).unwrap()
-                }
+                "desktop-open" => cx.update(|w, cx| press(w, cx, "desktop-lyrics")).unwrap(),
+                "desktop-close" => cx
+                    .update(|w, cx| {
+                        let center = view.upgrade().unwrap();
+                        assert!(!center.read(cx).transport.playing());
+                        // While paused the overlay itself offers no unlock handle.
+                        for (id, enabled, locked) in [
+                            ("desktop-lyrics-lock", true, true),
+                            ("desktop-lyrics-lock", true, false),
+                            ("desktop-lyrics-lock", true, true),
+                            ("desktop-lyrics", false, true),
+                            ("desktop-lyrics-lock", false, false),
+                        ] {
+                            press(w, cx, id);
+                            let s = center.read(cx);
+                            assert_eq!((s.desk.enabled(), s.c.desktop.locked), (enabled, locked));
+                            assert!(s.c.desktop.topmost && !s.c.desktop.visible(false, false));
+                        }
+                    })
+                    .unwrap(),
                 "desktop-locked" | "desktop-unlocked" => view
                     .update(cx, |s, cx| {
                         let d = &mut s.c.desktop;
@@ -657,11 +675,50 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     })
                     .unwrap();
                 }
-                "seek" | "volume" | "volume-panel" | "saved" | "favorites" | "all" => {
+                "volume-panel" | "volume-bridge" => cx
+                    .update(|w, cx| {
+                        let controls = &cx.global::<Positions>().0;
+                        let button = controls["volume-button"];
+                        let mut at = button.center();
+                        if name == "volume-bridge" {
+                            at.y = (button.top() + controls["player-panel"].bottom()) / 2.;
+                        }
+                        w.simulate_mouse_move(at, cx);
+                    })
+                    .unwrap(),
+                "volume" => cx
+                    .update(|w, cx| {
+                        let center = view.upgrade().unwrap();
+                        press(w, cx, "volume");
+                        w.dispatch_event(
+                            PlatformInput::KeyDown(KeyDownEvent {
+                                keystroke: Keystroke::parse("up").unwrap(),
+                                is_held: false,
+                                prefer_character_input: false,
+                            }),
+                            cx,
+                        );
+                        assert_eq!(center.read(cx).volume(), 55);
+                        w.dispatch_event(
+                            PlatformInput::Scroll(ScrollEvent {
+                                position: cx.global::<Positions>().0["volume"].center(),
+                                delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                        assert_eq!(center.read(cx).volume(), 50);
+                        for expected in [0, 50] {
+                            press(w, cx, "volume-button");
+                            let s = center.read(cx);
+                            assert_eq!((s.volume(), s.c.volume), (expected, 50));
+                            assert!(s.bar.is_open());
+                        }
+                    })
+                    .unwrap(),
+                "seek" | "saved" | "favorites" | "all" => {
                     let id = match name {
                         "seek" => "timeline",
-                        "volume" => "volume",
-                        "volume-panel" => "volume-button",
                         "saved" => "save-look",
                         "favorites" => "nav-1",
                         _ => "nav-0",
@@ -699,6 +756,11 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 "volume-zero" => {
                     cx.update(|w, cx| {
                         let b = cx.global::<Positions>().0["volume"];
+                        let center = view.upgrade().unwrap();
+                        tap(w, cx, f32::from(b.center().x), f32::from(b.bottom()) - 0.2);
+                        assert_eq!(center.read(cx).volume(), 0);
+                        press(w, cx, "volume-button");
+                        assert_eq!(center.read(cx).volume(), 50);
                         tap(w, cx, f32::from(b.center().x), f32::from(b.bottom()) - 0.2);
                     })
                     .unwrap();
@@ -870,7 +932,8 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 let path = dest().join(format!("{name}.png"));
                 if !matches!(
                     name,
-                    "volume-zero"
+                    "volume-bridge"
+                        | "volume-zero"
                         | "back"
                         | "duplicate"
                         | "repeat-one"
@@ -887,6 +950,10 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     s.transport.phase, s.transport.current, s.transport.position
                 );
                 match name {
+                    "volume-panel" | "volume-bridge" => {
+                        assert!(s.bar.is_open());
+                        assert_eq!(s.volume(), Config::DEFAULT_VOLUME);
+                    }
                     "volume-zero" => {
                         assert_eq!(s.c.volume, 0);
                         assert_eq!(s.transport.current, Some(0));
@@ -1018,8 +1085,66 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                 }
             })
             .unwrap();
+            if matches!(name, "player-lyrics" | "desk-layout") {
+                use crate::ui::font::Typeface::{MochiMono, WenKai};
+                let player = name == "player-lyrics";
+                let id = if player { "player" } else { "desktop" };
+                cx.update(|w, cx| {
+                    press(w, cx, &format!("{id}-mochi-mono"));
+                    w.draw(cx).clear(cx);
+                    w.render_to_image()
+                        .unwrap()
+                        .save(dest().join(format!("{id}-mochi.png")))
+                        .unwrap();
+                })
+                .unwrap();
+                view.update(cx, |s, _| {
+                    assert_eq!(s.c.typeface, WenKai);
+                    assert_eq!(
+                        s.c.player_style.typeface,
+                        if player { MochiMono } else { WenKai }
+                    );
+                    assert_eq!(
+                        s.c.desktop.typeface,
+                        if player { WenKai } else { MochiMono }
+                    );
+                })
+                .unwrap();
+                cx.update(|w, cx| {
+                    press(w, cx, &format!("{id}-wen-kai"));
+                    w.draw(cx).clear(cx);
+                })
+                .unwrap();
+            }
             if name == "general" {
                 use crate::domain::config::MotionMode;
+                use crate::ui::font::{Typeface, family};
+                cx.update(|w, cx| {
+                    assert_eq!(family(cx), "LXGW WenKai");
+                    let before = cx.text_system().resolve_font(&gpui_kit::font(family(cx)));
+                    press(w, cx, "interface-mochi-mono");
+                    w.draw(cx).clear(cx);
+                    assert_eq!(family(cx), "Mochi Mono");
+                    assert_ne!(
+                        before,
+                        cx.text_system().resolve_font(&gpui_kit::font(family(cx)))
+                    );
+                    w.render_to_image()
+                        .unwrap()
+                        .save(dest().join("font-mochi.png"))
+                        .unwrap();
+                })
+                .unwrap();
+                view.update(cx, |s, _| {
+                    assert_eq!(s.c.typeface, Typeface::MochiMono);
+                })
+                .unwrap();
+                cx.update(|w, cx| {
+                    press(w, cx, "interface-wen-kai");
+                    w.draw(cx).clear(cx);
+                    assert_eq!(family(cx), "LXGW WenKai");
+                })
+                .unwrap();
                 for (id, mode) in [
                     ("motion-off", MotionMode::Off),
                     ("motion-system", MotionMode::System),

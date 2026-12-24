@@ -76,9 +76,10 @@ impl Ink {
                 cx,
             );
         }
+        let family = super::font::family(cx);
         Theme::update(cx, |theme| {
-            theme.font_family = super::font::FAMILY.into();
-            theme.mono_font_family = super::font::MONO.into();
+            theme.font_family = family.into();
+            theme.mono_font_family = family.into();
             let (paper, bg, fg, sub, border, accent, tint, on) = (
                 self.card,
                 self.bg,
@@ -306,9 +307,19 @@ fn action_content(
 }
 
 /// The installer only edits its draft. Settings apply the same control to this installation.
+#[cfg(not(target_os = "linux"))]
 pub fn login_choices(
     current: crate::platform::login::Login,
     i: Ink,
+    choose: impl Fn(crate::platform::login::Login, &mut App) + Clone + 'static,
+) -> Div {
+    login_choices_enabled(current, i, true, choose)
+}
+
+pub(super) fn login_choices_enabled(
+    current: crate::platform::login::Login,
+    i: Ink,
+    enabled: bool,
     choose: impl Fn(crate::platform::login::Login, &mut App) + Clone + 'static,
 ) -> Div {
     use crate::{i18n::tr, platform::login::Login};
@@ -325,16 +336,15 @@ pub fn login_choices(
         group = group.item(
             selected,
             switch_hit(format!("login-{mode:?}"))
-                .hover(move |v| v.text_color(rgb(if selected { i.white } else { i.accent })))
                 .w(px(width))
                 .h(px(30.))
-                .rounded(px(7.))
+                .px(px(7.))
                 .flex_shrink_0()
                 .justify_center()
                 .text_size(px(13.))
                 .text_color(rgb(fg))
                 .aria_label(mode.label())
-                .child(mode.label())
+                .child(div().min_w_0().truncate().child(mode.label()))
                 .on_click(move |_, _, cx| choose(mode, cx)),
         );
     }
@@ -343,7 +353,7 @@ pub fn login_choices(
             row()
                 .child(title(tr("登录时启动"), 16., i.ink))
                 .child(grow())
-                .child(group),
+                .child(group.into_control(enabled)),
         )
         .child(
             row().min_h(px(49.)).child(
@@ -355,6 +365,10 @@ pub fn login_choices(
         )
 }
 
+fn segment_feedback(i: Ink) -> segments::Feedback {
+    segments::Feedback::new(i.accent, i.ink, i.card)
+}
+
 pub fn choice(
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
@@ -363,9 +377,14 @@ pub fn choice(
     on: bool,
 ) -> Stateful<Div> {
     let fg = if on { i.white } else { i.ink };
-    let over = if on { fg } else { i.accent };
+    let over = if on || icon.is_empty() {
+        fg
+    } else {
+        segment_feedback(i).text
+    };
     action_content(id, name, icon, fg, over)
-        .hover(move |v| v.text_color(rgb(over)))
+        .min_w_0()
+        .px(px(10.))
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
 }

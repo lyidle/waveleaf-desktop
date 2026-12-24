@@ -209,6 +209,7 @@ pub(in crate::ui) fn capture(out: std::path::PathBuf, cx: &mut App) -> gpui_kit:
             muted: true,
             has_track: true,
             desktop: false,
+            lyrics_locked: true,
         },
     );
     let colors = *cx.global::<popup::Colors>();

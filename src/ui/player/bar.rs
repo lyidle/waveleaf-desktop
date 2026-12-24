@@ -25,6 +25,7 @@ pub(in crate::ui) struct Bar {
     edge: Option<Task<()>>,
     queue: UniformListScrollHandle,
     volume: HitArea,
+    scroll_remainder: f32,
     flyout: HitArea,
 }
 impl Bar {
@@ -234,6 +235,18 @@ impl Center {
         .absolute()
         .inset_0()
     }
+    fn scroll_volume(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Cx) {
+        let dy = f32::from(event.delta.pixel_delta(px(20.)).y);
+        if dy == 0. || self.transport.drag.is_some() {
+            return;
+        }
+        cx.stop_propagation();
+        // Accumulate fine trackpad motion, capping a wheel event at one key step.
+        self.bar.scroll_remainder += dy.clamp(-20., 20.);
+        let delta = (self.bar.scroll_remainder / 4.) as i16;
+        self.bar.scroll_remainder %= 4.;
+        self.adjust_volume(delta, cx);
+    }
     pub(super) fn player_tools(&self, panel_width: Pixels, i: Ink, cx: &Cx) -> Div {
         let t = &self.transport;
         let volume = self.volume();
@@ -256,6 +269,12 @@ impl Center {
         } else {
             "volume-2"
         };
+        let mute_label = if volume == 0 {
+            tr("取消静音，悬停或滚动调节音量")
+        } else {
+            tr("静音，悬停或滚动调节音量")
+        };
+        let (lock_label, lock_icon) = desktop::lock_control(self.c.desktop.locked);
         let spacing = if panel_width < px(270.) { 2. } else { 5. };
         let mut controls = row()
             .w(panel_width)
@@ -265,7 +284,7 @@ impl Center {
         for (id, icon, label, tool) in [
             ("equalizer", "audio-waveform", tr("均衡器"), Tool::Tone),
             ("devices", output, tr("播放设备"), Tool::Output),
-            ("volume-button", level, tr("音量调节"), Tool::Volume),
+            ("volume-button", level, mute_label, Tool::Volume),
         ] {
             let mut b = icon_button(
                 id,
@@ -284,7 +303,8 @@ impl Center {
                 b = b
                     .relative()
                     .on_prepaint(move |bounds, _, _| area.set(bounds))
-                    .on_click(cx.listener(move |s, _, _, cx| s.open_tool(tool, cx)));
+                    .on_scroll(cx.listener(Self::scroll_volume))
+                    .on_click(cx.listener(|s, _, _, cx| s.mute(cx)));
             } else {
                 b = b.on_click(cx.listener(move |s, _, _, cx| s.toggle_tool(tool, cx)));
             }
@@ -305,6 +325,21 @@ impl Center {
                     i.accent,
                 )
                 .on_click(cx.listener(|s, _, w, cx| s.toggle_desktop(w, cx))),
+            )
+            .child(
+                icon_button(
+                    "desktop-lyrics-lock",
+                    lock_icon,
+                    16.,
+                    lock_label,
+                    if self.c.desktop.locked {
+                        i.accent
+                    } else {
+                        i.sub
+                    },
+                    i.accent,
+                )
+                .on_click(cx.listener(|s, _, _, cx| s.toggle_lyrics_lock(cx))),
             )
             .when(self.detail.open, |c| {
                 c.child(
@@ -375,22 +410,7 @@ impl Center {
                 body = body
                     .items_center()
                     .child(title(format!("{v}%"), 12., i.accent))
-                    .child(self.slider(Drag::Volume, v as f32 / 100., i, cx))
-                    .child(
-                        icon_button(
-                            "mute",
-                            if v == 0 { "volume-x" } else { "volume-2" },
-                            17.,
-                            if v == 0 {
-                                tr("取消静音")
-                            } else {
-                                tr("静音")
-                            },
-                            i.sub,
-                            i.accent,
-                        )
-                        .on_click(cx.listener(|s, _, _, cx| s.mute(cx))),
-                    );
+                    .child(self.slider(Drag::Volume, v as f32 / 100., i, cx));
             }
             Tool::Tone => {
                 head = head.child(self.eq_header(i, cx));
@@ -491,6 +511,9 @@ impl Center {
             .overflow_hidden()
             .shadow_lg()
             .occlude()
+            .when(tool == Tool::Volume, |d| {
+                d.on_scroll(cx.listener(Self::scroll_volume))
+            })
             .on_prepaint(move |bounds, _, _| area.set(bounds))
             .on_mouse_down_out(cx.listener(|s, e: &MouseDownEvent, w, cx| {
                 if !w.has_active_dialog(cx)

@@ -19,6 +19,40 @@ pub(super) enum Drag {
     Volume,
 }
 
+// Only the chosen level is saved. Mute and the last audible level are session state.
+struct Volume {
+    last_nonzero: u8,
+    muted: bool,
+}
+impl Default for Volume {
+    fn default() -> Self {
+        Self {
+            last_nonzero: Config::DEFAULT_VOLUME,
+            muted: false,
+        }
+    }
+}
+impl Volume {
+    fn audible(&self, level: u8) -> u8 {
+        if self.muted { 0 } else { level }
+    }
+    fn set(&mut self, level: &mut u8, next: u8) {
+        if *level > 0 {
+            self.last_nonzero = *level;
+        }
+        *level = next.min(100);
+        self.muted = false;
+    }
+    fn toggle(&mut self, level: &mut u8) {
+        if *level == 0 {
+            *level = self.last_nonzero;
+            self.muted = false;
+        } else {
+            self.muted = !self.muted;
+        }
+    }
+}
+
 impl Phase {
     fn wants_playback(self) -> bool {
         matches!(self, Self::Playing | Self::Loading { paused: false })
@@ -47,8 +81,7 @@ pub(super) struct Transport {
     pub target: u64,
     pub seek_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub volume_bounds: Rc<Cell<Bounds<Pixels>>>,
-    last_volume: u8,
-    pub muted: bool,
+    volume: Volume,
     remember: bool,
     count_next: bool,
     pub unsaved: u64,
@@ -83,8 +116,7 @@ impl Transport {
             target: 0,
             seek_bounds: Default::default(),
             volume_bounds: Default::default(),
-            last_volume: Config::DEFAULT_VOLUME,
-            muted: false,
+            volume: Volume::default(),
             remember: false,
             count_next: false,
             unsaved: 0,
@@ -456,33 +488,35 @@ impl Center {
         }
     }
     pub(super) fn volume(&self) -> u8 {
-        if self.transport.muted {
-            0
-        } else {
-            self.c.volume
-        }
+        self.transport.volume.audible(self.c.volume)
     }
     pub(super) fn apply_player_settings(&mut self) {
         self.transport.queue.shuffle(self.c.play_mode.shuffled());
         self.transport.audio.volume(self.volume());
     }
-    pub(super) fn change_volume(&mut self, volume: u8, cx: &mut Cx) {
-        if self.c.volume > 0 {
-            self.transport.last_volume = self.c.volume;
+    pub(super) fn adjust_volume(&mut self, delta: i16, cx: &mut Cx) {
+        let current = self.volume();
+        let next = (i16::from(current) + delta).clamp(0, 100) as u8;
+        if next != current {
+            self.change_volume(next, cx);
         }
-        self.c.volume = volume.min(100);
-        self.transport.muted = false;
-        self.transport.audio.volume(self.volume());
+    }
+    fn set_volume(&mut self, volume: u8) {
+        if volume != self.c.volume || self.transport.volume.muted {
+            self.transport.volume.set(&mut self.c.volume, volume);
+            self.transport.audio.volume(self.volume());
+        }
+    }
+    pub(super) fn change_volume(&mut self, volume: u8, cx: &mut Cx) {
+        self.set_volume(volume);
         self.save();
         cx.notify();
     }
     pub(super) fn mute(&mut self, cx: &mut Cx) {
-        if self.c.volume == 0 {
-            self.c.volume = self.transport.last_volume;
-            self.transport.muted = false;
+        let before = self.c.volume;
+        self.transport.volume.toggle(&mut self.c.volume);
+        if self.c.volume != before {
             self.save();
-        } else {
-            self.transport.muted = !self.transport.muted;
         }
         self.transport.audio.volume(self.volume());
         cx.notify();
@@ -511,17 +545,7 @@ impl Center {
                 self.refresh_position(previous, cx);
                 return;
             }
-            Drag::Volume => {
-                if self.c.volume != 0 && self.transport.drag.is_none() {
-                    self.transport.last_volume = self.c.volume;
-                }
-                let volume = (fraction * 100.).round() as u8;
-                if volume != self.c.volume || self.transport.muted {
-                    self.c.volume = volume;
-                    self.transport.muted = false;
-                    self.transport.audio.volume(volume);
-                }
-            }
+            Drag::Volume => self.set_volume((fraction * 100.).round() as u8),
         }
         self.transport.drag = Some(kind);
         cx.notify();
@@ -561,7 +585,7 @@ pub(super) fn clock(ms: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Center, Cx, Drag, Event, Phase, State, Store, Track, clock};
+    use super::{Center, Config, Cx, Drag, Event, Phase, State, Store, Track, Volume, clock};
     use crate::storage::library::Tags;
     use gpui_kit::{
         App, AppContext, MouseButton, TestAppContext, WindowVisibility, base::Root, px, size,
@@ -875,6 +899,26 @@ mod tests {
         }
         assert!(!Phase::Idle.wants_playback());
     }
+    #[test]
+    fn mute_restores_nonzero_volume_and_respects_manual_adjustments() {
+        let mut control = Volume::default();
+        let mut level = 0;
+        control.toggle(&mut level);
+        assert_eq!(control.audible(level), Config::DEFAULT_VOLUME);
+        control.set(&mut level, 43);
+        control.toggle(&mut level);
+        assert_eq!((level, control.audible(level)), (43, 0));
+        control.toggle(&mut level);
+        assert_eq!(control.audible(level), 43);
+        control.toggle(&mut level);
+        control.set(&mut level, 27);
+        assert_eq!(control.audible(level), 27);
+        control.set(&mut level, 0);
+        control.set(&mut level, 0);
+        control.toggle(&mut level);
+        assert_eq!(control.audible(level), 27);
+    }
+
     #[test]
     fn elapsed_time_formats() {
         assert_eq!(clock(0), "0:00");

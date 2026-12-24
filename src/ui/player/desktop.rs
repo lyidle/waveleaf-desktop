@@ -9,6 +9,14 @@ mod paint;
 mod turn;
 pub(in crate::ui) use paint::{Phrase, caption};
 
+pub(in crate::ui) fn lock_control(locked: bool) -> (&'static str, &'static str) {
+    if locked {
+        (tr("解锁桌面歌词"), "lock")
+    } else {
+        (tr("锁定桌面歌词"), "lock-open")
+    }
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct Desk {
     window: Option<WindowHandle<Overlay>>,
@@ -130,6 +138,9 @@ impl Center {
         })
         .detach();
         cx.on_release(|s, cx| s.desk.close(cx)).detach();
+    }
+    pub(in crate::ui) fn toggle_lyrics_lock(&mut self, cx: &mut Cx) {
+        self.preference(cx, |c| c.desktop.locked ^= true);
     }
     pub(in crate::ui) fn toggle_desktop(&mut self, w: &mut Window, cx: &mut Cx) {
         if self.desk.enabled() {
@@ -442,6 +453,8 @@ impl Render for Overlay {
             self.hover.set(true);
             self.track_drag(w, cx);
         }
+        let face = owner.read(cx).c.desktop.typeface;
+        font::registered(cx, face);
         let amount = if owner.read(cx).c.desktop.locked {
             0.
         } else {
@@ -454,7 +467,7 @@ impl Render for Overlay {
         let mut body = col()
             .control("caption-overlay")
             .size_full()
-            .font_family(font::FAMILY)
+            .font_family(font::family(cx))
             .relative()
             .px(px(19.))
             .pt(px(46.))
@@ -465,7 +478,11 @@ impl Render for Overlay {
             .bg(rgba(
                 d.hover_background(amount, center.preview_background()),
             ))
-            .child(self.turn.render(center, layout, w, cx));
+            .child(
+                self.turn
+                    .render(center, layout, w, cx)
+                    .font_family(face.family()),
+            );
         if !d.locked {
             // Windows starts a native move on a caption hit. Its GPUI
             // start_window_move implementation is empty. The toolbar

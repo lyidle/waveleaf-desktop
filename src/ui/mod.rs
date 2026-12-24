@@ -130,7 +130,7 @@ pub fn run(db: Store, c: Config) {
     app.on_reopen(tray::reopen);
     app.run(move |cx| {
         c.motion_mode.apply(cx);
-        font::init(cx);
+        font::init(cx, c.typeface);
         if interrupted {
             failure::interrupted(cx);
         }

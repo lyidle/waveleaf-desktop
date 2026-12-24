@@ -5,9 +5,12 @@ zh-CN	en	ja
 落日	Sunset	夕日
 樱花	Cherry blossom	桜
 桌面歌词设置或配色名称无效	Invalid desktop lyrics settings or palette name.	デスクトップ歌詞の設定または配色名が無効です。
-音量调节	Volume	音量調整
+静音，悬停或滚动调节音量	Mute. Hover or scroll to adjust volume.	ミュート。カーソルを合わせるかスクロールして音量を調整
+取消静音，悬停或滚动调节音量	Unmute. Hover or scroll to adjust volume.	ミュート解除。カーソルを合わせるかスクロールして音量を調整
 隐藏桌面歌词	Hide desktop lyrics	デスクトップ歌詞を隠す
 显示桌面歌词	Show desktop lyrics	デスクトップ歌詞を表示
+锁定桌面歌词	Lock desktop lyrics	デスクトップ歌詞をロック
+解锁桌面歌词	Unlock desktop lyrics	デスクトップ歌詞のロックを解除
 歌词样式	Lyrics style	歌詞スタイル
 与播放页的歌词样式同步，桌面歌词可单独设置。	Changes also apply to the player. Desktop lyrics have separate settings.	再生画面と同じ設定です。デスクトップ歌詞は個別に設定できます。
 取消固定播放器	Unpin player	プレーヤーの固定を解除
@@ -27,7 +30,7 @@ zh-CN	en	ja
 减少	Decrease	減らす
 增加	Increase	増やす
 锁定位置并启用鼠标穿透	Lock position and pass clicks through	位置を固定してクリックを透過
-按住歌词拖动窗口。锁定后，移到控制条原处点击锁图标解锁。	Drag the lyrics to move the window. To unlock, hover where the toolbar was and click the lock.	歌詞をドラッグして移動します。ロックを解除するには、ツールバーがあった位置にマウスを合わせて鍵をクリックします。
+拖动歌词可移动窗口。点击播放栏的锁图标可解锁，不影响窗口置顶。	Drag lyrics to move. Click the lock in the player bar to unlock. Keep on top is separate.	歌詞をドラッグして移動できます。再生バーの鍵でロックを解除しても、最前面の設定は変わりません。
 窗口与同步	Window & sync	ウインドウと同期
 歌词排版	Lyrics layout	歌詞のレイアウト
 灯火落在水面上	City lights rest on the water	水面に灯りが揺れる

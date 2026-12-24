@@ -91,7 +91,7 @@ pub fn show(remove: bool) -> Result<()> {
     }
     let bytes = env::current_exe()?.metadata()?.len();
     gpui_kit::application().with_assets(Icons).run(move |cx| {
-        font::init(cx);
+        font::init(cx, Default::default());
         let title = language::title();
         let size = size(px(714.), px(539.));
         let opts = WindowOptions {
@@ -851,7 +851,7 @@ impl Render for Wizard {
                 linear_color_stop(rgb(i.tint), 0.),
                 linear_color_stop(rgb(i.bg), 0.78),
             ))
-            .font_family(font::FAMILY)
+            .font_family(font::family(cx))
             .text_color(rgb(i.ink))
             .text_size(px(15.))
             .child(

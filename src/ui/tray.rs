@@ -62,6 +62,7 @@ fn tray_and_menu_have_bundled_images() {
     }
     has_icon("pause");
     has_icon("volume-2");
+    has_icon("lock");
 }
 
 fn native_menu(
@@ -162,7 +163,7 @@ pub(super) fn sync(state: MenuState, cx: &App) {
         }
         if item.text() != title {
             item.set_text(title);
-            if !matches!(action, Action::Play | Action::Mute) {
+            if !matches!(action, Action::Play | Action::Mute | Action::LockLyrics) {
                 continue;
             }
             #[cfg(windows)]

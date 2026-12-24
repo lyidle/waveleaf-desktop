@@ -69,6 +69,7 @@ fn preview(cfg: PlayerStyle, i: Ink) -> Div {
     let metrics = Metrics::new(cfg);
     // Scale the travel within the smaller sample, preserving the full control range.
     let mut lyrics = col()
+        .font_family(cfg.typeface.family())
         .relative()
         .w_full()
         .gap(px(cfg.gap as f32))
@@ -206,17 +207,21 @@ impl Center {
                     })),
             );
         }
+        let face = self.font_selector(crate::ui::settings::FontTarget::Player, i, cx);
         if wide {
-            row()
-                .items_start()
-                .w_full()
-                .gap(px(32.))
-                .child(numbers.flex_1())
-                .child(options.flex_1())
+            col().w_full().gap(px(8.)).child(face).child(
+                row()
+                    .items_start()
+                    .w_full()
+                    .gap(px(32.))
+                    .child(numbers.flex_1())
+                    .child(options.flex_1()),
+            )
         } else {
             col()
                 .gap(px(8.))
                 .flex_shrink_0()
+                .child(face)
                 .child(numbers)
                 .child(options)
                 .child(

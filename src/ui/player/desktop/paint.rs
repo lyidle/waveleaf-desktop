@@ -78,7 +78,6 @@ pub(in crate::ui) fn caption(layout: Layout, phrases: Vec<Phrase>) -> Div {
 
 pub(super) fn flow(layout: Layout, phrases: Vec<Phrase>, first: usize) -> Div {
     col()
-        .font_family(font::FAMILY)
         .w_full()
         .min_w_0()
         .gap(px(layout.gap as f32))

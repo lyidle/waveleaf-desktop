@@ -8,6 +8,7 @@ pub(super) enum Action {
     Next,
     Mute,
     DesktopLyrics,
+    LockLyrics,
     Settings,
     About,
     Exit,
@@ -23,6 +24,7 @@ pub(super) struct MenuState {
     pub muted: bool,
     pub has_track: bool,
     pub desktop: bool,
+    pub lyrics_locked: bool,
 }
 
 impl MenuState {
@@ -32,12 +34,14 @@ impl MenuState {
             muted: s.volume() == 0,
             has_track: s.transport.current.is_some(),
             desktop: s.desk.enabled(),
+            lyrics_locked: s.c.desktop.locked,
         }
     }
 }
 
-pub(super) fn menu(state: MenuState) -> [Option<(Action, &'static str, &'static str)>; 12] {
+pub(super) fn menu(state: MenuState) -> [Option<(Action, &'static str, &'static str)>; 13] {
     use self::Action::*;
+    let (lock_label, lock_icon) = player::desktop::lock_control(state.lyrics_locked);
     [
         Some((Open, tr("打开听澜"), "audio-lines")),
         None,
@@ -62,6 +66,7 @@ pub(super) fn menu(state: MenuState) -> [Option<(Action, &'static str, &'static 
             },
             "captions",
         )),
+        Some((LockLyrics, lock_label, lock_icon)),
         None,
         Some((Settings, tr("设置"), "settings")),
         Some((About, tr("关于听澜"), "info")),
@@ -133,6 +138,7 @@ impl Center {
             Previous | Next => self.skip(matches!(action, Previous), false, cx),
             Mute => self.mute(cx),
             DesktopLyrics => self.toggle_desktop(w, cx),
+            LockLyrics => self.toggle_lyrics_lock(cx),
             Exit => self.request_exit(true, w, cx),
             Open | Settings | About => {
                 tray::show(w, cx);
@@ -252,6 +258,36 @@ mod tests {
     use super::{Action, Center, MenuState, Store, menu, tr};
     use gpui_kit::{AppContext, TestAppContext, base::Root};
 
+    #[test]
+    fn tray_lyrics_lock_is_independent_of_visibility_and_playback() {
+        for desktop in [false, true] {
+            for lyrics_locked in [false, true] {
+                let entries = menu(MenuState {
+                    desktop,
+                    lyrics_locked,
+                    ..Default::default()
+                });
+                let visibility = if desktop {
+                    tr("隐藏桌面歌词")
+                } else {
+                    tr("显示桌面歌词")
+                };
+                let lock = if lyrics_locked {
+                    (tr("解锁桌面歌词"), "lock")
+                } else {
+                    (tr("锁定桌面歌词"), "lock-open")
+                };
+                let mut actions = entries.into_iter().flatten();
+                assert!(actions.any(|(action, label, _)| {
+                    matches!(action, Action::DesktopLyrics) && label == visibility
+                }));
+                assert!(actions.any(|(action, label, icon)| {
+                    matches!(action, Action::LockLyrics) && (label, icon) == lock
+                }));
+            }
+        }
+    }
+
     #[gpui_kit::test]
     fn tray_lyrics_toggles_without_activating_the_player(cx: &mut TestAppContext) {
         let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
@@ -273,6 +309,13 @@ mod tests {
                     assert!(!w.is_window_active());
                     let state = MenuState::read(s);
                     assert_eq!(state.desktop, enabled);
+                    for locked in [true, false] {
+                        s.tray_action(Action::LockLyrics, w, cx);
+                        let updated = MenuState::read(s);
+                        assert_eq!((updated.desktop, updated.lyrics_locked), (enabled, locked));
+                        assert!(s.c.desktop.topmost);
+                        assert!(!w.is_window_active());
+                    }
                     let mut labels =
                         menu(state)
                             .into_iter()
