@@ -13,6 +13,12 @@ param(
     [switch]$FullLibrary
 )
 $ErrorActionPreference = 'Stop'
+if (!$env:NATIVE_QA_DESKTOP) {
+    . "$PSScriptRoot/../dev/direct.ps1"
+    Start-DirectCheck $PSCommandPath $PSBoundParameters
+    return
+}
+& "$PSScriptRoot/../dev/desktop.ps1" -Probe
 $folder = Get-Item -LiteralPath $Music
 if (!$folder.PSIsContainer -or $folder.PSProvider.Name -ne 'FileSystem') { throw '请选择音乐文件夹。' }
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/../..").ProviderPath

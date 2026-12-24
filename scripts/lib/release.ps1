@@ -23,6 +23,7 @@ function Get-WaveleafSourceFiles([string]$Root) {
         '.gitattributes','.gitignore','.githooks/pre-commit','.githooks/commit-msg','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
         'scripts/dev.ps1',
         'scripts/dev.mjs','scripts/dev/actions.mjs','scripts/dev/linux.mjs','scripts/dev/menu.mjs','scripts/dev/run.mjs','scripts/dev/silence.mjs','scripts/dev/test.mjs','scripts/dev/windows.mjs',
+        'scripts/dev/desktop.ps1','scripts/dev/desktop.cs','scripts/dev/direct.ps1',
         'scripts/lib/reset-package.ps1','scripts/package/all.ps1','scripts/package/waveleaf.desktop','scripts/package/windows.ps1','scripts/package/macos.ps1',
         'scripts/package/verify-release.ps1','scripts/package/bundle-source.ps1','scripts/lib/release.ps1',
         'scripts/lib/apple-cross.ps1','scripts/lib/build-tools.ps1','scripts/lib/windows-tools.ps1',

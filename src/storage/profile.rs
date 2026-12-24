@@ -464,6 +464,32 @@ mod tests {
     use crate::domain::catalog::{Playlist, Rule};
     use crate::storage::{Store, library::Track, tag_index};
     use std::{collections::HashMap, sync::Arc};
+
+    /// Build a complete, muted test profile with the production serializer.
+    #[test]
+    fn native_profile_fixture() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join(database::NAME);
+        let config = Config {
+            volume: 0,
+            minimize_to_tray: Some(false),
+            ..Config::default()
+        };
+        save(dir.path(), &config, &Moves::new(), false)?;
+        let stored = load(&file)?.unwrap();
+        assert_eq!(stored.volume, 0);
+        assert_eq!(stored.minimize_to_tray, Some(false));
+        if std::env::var_os("WAVELEAF_PRINT_TEST_PREFS").is_some() {
+            let db = database::open(&file)?.unwrap();
+            let mut query = db.prepare("SELECT key,value FROM preferences ORDER BY key")?;
+            let rows = query
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            println!("TEST_PREFS={}", serde_json::to_string(&rows)?);
+        }
+        Ok(())
+    }
+
     fn identity(root: &Path, p: &Path) -> Result<(i64, u64)> {
         let db = database::open(&root.join(database::NAME))?.unwrap();
         Ok(db.query_row(

@@ -8,6 +8,12 @@ param(
     [switch]$PreparePreview
 )
 $ErrorActionPreference = 'Stop'
+if (!$env:NATIVE_QA_DESKTOP) {
+    . "$PSScriptRoot/../dev/direct.ps1"
+    Start-DirectCheck $PSCommandPath $PSBoundParameters
+    return
+}
+& "$PSScriptRoot/../dev/desktop.ps1" -Probe
 . "$PSScriptRoot/../lib/windows-tools.ps1"
 if (!$IsWindows -or !(Test-WaveleafWindowsHost $Arch)) { throw 'Use a compatible Windows host.' }
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/../..").ProviderPath

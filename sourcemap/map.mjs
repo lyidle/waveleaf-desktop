@@ -63,7 +63,7 @@ const routes = [
     ['桌面快捷方式与归属', 'src/installer/mac_desktop.rs:prepare', 'src/installer/mac_desktop.rs:remove'],
     ['安装与卸载', 'src/installer/deploy.rs:install', 'src/installer/integration.rs:apply', 'src/installer/deploy.rs:uninstall'],
     ['保留数据后原位重装', 'src/installer/cleanup.rs:retained', 'src/installer/deploy/publish.rs:install', 'src/installer/deploy/publish.rs:a_late_collision_restores_the_staged_files_and_never_touches_user_data'],
-    ['命令行开发菜单与隔离验收', 'scripts/dev.mjs', 'scripts/dev/menu.mjs', 'scripts/dev/actions.mjs', 'scripts/dev/run.mjs', 'scripts/dev/windows.mjs', 'scripts/dev/linux.mjs', 'scripts/dev/test.mjs'],
+    ['命令行开发菜单与隔离验收', 'scripts/dev.mjs', 'scripts/dev/menu.mjs', 'scripts/dev/actions.mjs', 'scripts/dev/run.mjs', 'scripts/dev/windows.mjs', 'scripts/dev/desktop.ps1', 'scripts/dev/desktop.cs', 'scripts/dev/direct.ps1', 'scripts/dev/linux.mjs', 'scripts/dev/test.mjs'],
     ['Linux 验签与本机签名备份', 'scripts/package/sign-linux.mjs', 'scripts/signing/gpg.mjs', 'scripts/signing/backup.ps1', 'scripts/signing/vault.ps1', 'scripts/signing/archive.ps1'],
     ['开发与原生界面验收', 'scripts/dev.ps1', 'scripts/check/smoke.ps1', 'src/ui/qa.rs:screens', 'scripts/check/portable.ps1'],
     ['打包与复验', 'scripts/package/all.ps1', 'scripts/lib/reset-package.ps1', 'scripts/package/bundle-source.ps1', 'scripts/package/verify-release.ps1'],
@@ -200,7 +200,7 @@ function main() {
     scan('harmony/entry/src/main/ets', /^[A-Za-z0-9_]+\.ets$/);
     scan('src', /^[a-z0-9_]+\.(?:rs|ps1)$/);
     scan('locales', /^[a-z_]+\.tsv$/);
-    scan('scripts', /^(?:[a-z0-9_-]+\.(?:mjs|ps1|psm1|rs)|mac-imports\.json)$/);
+    scan('scripts', /^(?:[a-z0-9_-]+\.(?:mjs|ps1|psm1|rs|cs)|mac-imports\.json)$/);
     const generated = render();
     const current = previous ? readFileSync(join(root, output), 'utf8').replaceAll('\r\n', '\n') : '';
     if (generated !== current) {
