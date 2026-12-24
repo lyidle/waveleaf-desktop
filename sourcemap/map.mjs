@@ -1,5 +1,5 @@
 // Keep the task routes here. The directory index and declaration lines come from source.
-import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,7 @@ const routes = [
     ['局部与全局快捷键', 'src/domain/shortcuts.rs', 'src/ui/shortcuts.rs:shortcut', 'src/ui/native_keys.rs:replace', 'src/ui/native_keys.rs:reconcile'],
     ['弹出菜单与文件选择', 'src/ui/popup.rs:open', 'src/ui/picker.rs:pick', 'src/ui/popup/tests.rs', 'src/ui/picker/flow.rs'],
     ['窗口与键盘', 'src/ui/shell.rs:keyboard', 'src/ui/browser.rs:browser', 'src/ui/library.rs:locate'],
+    ['打开方式与选中项目', 'src/ui/settings.rs:general', 'src/ui/library.rs:click_item', 'src/ui/browser/groups.rs', 'src/ui/browser/statistics.rs', 'src/ui/player/bar.rs'],
     ['添加目录与标签缓存', 'src/ui/library.rs:add_roots', 'src/storage/library.rs:run','src/storage/tag_index.rs:publish', 'src/ui/library.rs:accept_scan'],
     ['搜索、收藏与最近播放', 'src/ui/library.rs:filter', 'src/ui/library.rs:favorite', 'src/domain/config.rs:remember'],
     ['排序与首字母拖动', 'src/ui/browser/toolbar.rs:sort_menu', 'src/ui/library/sorting.rs:sort_tracks', 'src/ui/library/sorting.rs:sort_groups', 'src/ui/browser/navigation.rs:navigation', 'src/ui/library/index.rs:jump_to_section'],
@@ -29,6 +30,8 @@ const routes = [
     ['歌词定位与时间输入', 'src/ui/player/verse.rs', 'src/ui/player/time.rs:parse_time', 'src/ui/player/desktop/controls.rs'],
     ['底栏、封面与歌词', 'src/ui/player.rs:player', 'src/ui/artwork.rs:artwork', 'src/ui/player/lyrics.rs:read'],
     ['底栏浮层与固定状态', 'src/ui/player/bar.rs:player_pointer', 'src/ui/player/bar.rs:flyout', 'src/ui/player/bar.rs:toggle_queue'],
+    ['播放器歌词设置与播放页快捷调整', 'src/ui/player/lyric_style.rs:player_lyrics_settings', 'src/ui/player/lyric_style.rs:lyric_controls', 'src/ui/player/verse.rs:timed_lyrics', 'src/ui/player/bar.rs:flyout'],
+    ['歌词配色库与明暗同步', 'src/domain/config.rs:set_caption_mode', 'src/domain/lyrics.rs:save_theme', 'src/domain/lyrics.rs:import_themes', 'src/ui/appearance/library.rs:view', 'src/ui/settings/captions/palette.rs:edit_caption'],
     ['桌面歌词与排版预览', 'src/domain/lyrics.rs', 'src/ui/settings/captions.rs:desktop_settings', 'src/ui/player/desktop.rs:toggle_desktop', 'src/ui/player/desktop/native.rs', 'src/ui/player/desktop/paint.rs:caption'],
     ['均衡器与输出绑定','src/domain/equalizer.rs:chain_for','src/audio/tone.rs:calculate','src/audio/tone.rs:attach','src/audio/tone/tests.rs','src/ui/player/bar/equalizer.rs:eq_body','src/ui/player/bar/equalizer/plot.rs','src/ui/player/bar/equalizer/profiles.rs','src/storage/profile.rs:save_equalizer'],
     ['音频设备与重连', 'src/audio/output.rs:devices', 'src/audio/output.rs:resume', 'src/audio/meter.rs:current', 'src/audio/mod.rs:failed_seek'],
@@ -38,13 +41,20 @@ const routes = [
     ['设备与登录项', 'src/ui/settings.rs:choose_output', 'src/ui/settings.rs:choose_login', 'src/platform/login.rs'],
     ['保存与更改数据目录', 'src/storage/files.rs:save_file', 'src/storage/location.rs:relocate', 'src/storage/location.rs:resolve'],
     ['外观与配色交换', 'src/ui/appearance/mod.rs:appearance', 'src/ui/appearance/picker.rs', 'src/domain/themes.rs:import'],
-    ['主题与扩散动画', 'src/domain/tones.rs:palette', 'src/ui/swatch.rs:open', 'src/ui/reveal.rs:begin_reveal', 'src/ui/reveal/samples.rs:rapid_switch', 'src/ui/motion.rs'],
+    ['主题与扩散动画', 'src/domain/tones.rs:palette', 'src/ui/swatch.rs:color_popover', 'src/ui/swatch/fields.rs:color_input', 'src/ui/appearance/picker.rs:color_tracks', 'src/ui/reveal.rs:begin_reveal', 'src/ui/reveal/samples.rs:rapid_switch', 'src/ui/motion.rs'],
     ['配置导入与导出', 'src/domain/transfer.rs:prepare', 'src/ui/settings/transfer.rs:apply_payload', 'src/ui/shortcuts.rs:replace_config'],
-    ['内嵌字体与字形还原', 'src/ui/font.rs:expand', 'src/ui/font/glyphs.rs:restore', 'src/packed.rs', 'scripts/lib/font-pack.mjs', 'scripts/package/font.mjs'],
+    ['系统字体与内嵌资源', 'src/ui/font.rs:init', 'src/packed.rs'],
+    ['窗口控件、动画与手动输入', 'src/ui/style/caption.rs', 'src/ui/style/resize.rs', 'src/ui/style/segments.rs:segments', 'src/ui/style/number.rs:number'],
+    ['插件中心与歌词配色订阅', 'src/ui/settings/plugins.rs:plugin_page', 'src/ui/settings/plugins/card.rs', 'src/domain/plugins/registry.rs', 'src/domain/plugins/source.rs', 'src/domain/plugins/action.rs', 'plugins/catalog.tsv', 'scripts/check/plugins.mjs'],
+    ['Linux 窗口、托盘与播放键', 'src/linux.rs', 'src/linux/desktop_entry.rs', 'src/ui/tray/linux.rs', 'src/ui/media/linux/mod.rs', 'src/ui/media/linux/player.rs', 'src/ui/player/desktop/native/linux.rs', 'scripts/package/linux.mjs'],
+    ['鸿蒙电脑、原生播放器与歌词', 'harmony/entry/src/main/ets/pages/Index.ets', 'harmony/entry/src/main/ets/pages/Player.ets', 'harmony/entry/src/main/ets/pages/Plugins.ets', 'harmony/core/src/product.rs', 'harmony/core/src/lrc.rs', 'harmony/build.sh'],
     ['语言、图标与许可', 'build.rs:main', 'src/i18n/build.rs:generate', 'src/platform/notices.rs:export'],
     ['安装启动器', 'src/installer/bootstrap.rs:unpack', 'src/installer/mac_entry.rs:install', 'src/installer/wizard.rs:show'],
     ['主题色图标、开始菜单和任务栏固定项', 'src/ui/tray/badge.rs:sync', 'src/ui/tray/badge/windows/locations.rs:roots', 'src/ui/tray/badge/windows.rs:refresh', 'src/storage/desktop_icons.rs:store', 'src/storage/desktop_icons.rs:release', 'src/ui/tray/badge/macos.rs:refresh'],
     ['系统托盘与首次关闭', 'src/ui/lifecycle.rs:install', 'src/ui/lifecycle.rs:close_requested', 'src/ui/tray.rs:hide', 'src/ui/tray.rs:show', 'src/ui/tray/flyout.rs:install'],
+    ['动效偏好、歌词换句与悬浮', 'src/ui/motion.rs:apply', 'src/ui/motion.rs:sync_system', 'src/ui/player/desktop/turn.rs:progress', 'src/ui/player/desktop/controls.rs:hover_frame', 'src/ui/player/desktop/controls.rs:toolbar', 'src/ui/player/desktop/native.rs:clamp_frame'],
+    ['短提示与错误报告', 'src/ui/message.rs:display', 'src/ui/failure.rs:spawn', 'src/ui/decision.rs:desktop_options'],
+    ['应用内确认与托盘退出', 'src/ui/lifecycle.rs:tray_action', 'src/ui/lifecycle.rs:request_exit', 'src/ui/decision.rs:open'],
     ['可编辑路径与安装结果', 'src/ui/path_field.rs', 'src/installer/wizard/paths.rs:editor', 'src/installer/wizard/paths.rs:folder'],
     ['识别已有安装和目录冲突', 'src/installer/wizard/installations.rs:check_destination', 'src/installer/discovery.rs:scan', 'src/installer/discovery/windows.rs:registered', 'src/installer/discovery/macos.rs:registered'],
     ['原位升级与版本保护', 'src/installer/wizard/installations.rs:upgrade_candidate', 'src/installer/discovery.rs:verified_scan', 'src/installer/maintenance.rs:upgrade', 'src/installer/deploy/upgrade.rs:upgrade_with', 'src/installer/deploy/upgrade/switch.rs:switch', 'src/installer/windows.rs:prepare_upgrade'],
@@ -53,6 +63,8 @@ const routes = [
     ['桌面快捷方式与归属', 'src/installer/mac_desktop.rs:prepare', 'src/installer/mac_desktop.rs:remove'],
     ['安装与卸载', 'src/installer/deploy.rs:install', 'src/installer/integration.rs:apply', 'src/installer/deploy.rs:uninstall'],
     ['保留数据后原位重装', 'src/installer/cleanup.rs:retained', 'src/installer/deploy/publish.rs:install', 'src/installer/deploy/publish.rs:a_late_collision_restores_the_staged_files_and_never_touches_user_data'],
+    ['命令行开发菜单与隔离验收', 'scripts/dev.mjs', 'scripts/dev/menu.mjs', 'scripts/dev/actions.mjs', 'scripts/dev/run.mjs', 'scripts/dev/windows.mjs', 'scripts/dev/linux.mjs', 'scripts/dev/test.mjs'],
+    ['Linux 验签与本机签名备份', 'scripts/package/sign-linux.mjs', 'scripts/signing/gpg.mjs', 'scripts/signing/backup.ps1', 'scripts/signing/vault.ps1', 'scripts/signing/archive.ps1'],
     ['开发与原生界面验收', 'scripts/dev.ps1', 'scripts/check/smoke.ps1', 'src/ui/qa.rs:screens', 'scripts/check/portable.ps1'],
     ['打包与复验', 'scripts/package/all.ps1', 'scripts/lib/reset-package.ps1', 'scripts/package/bundle-source.ps1', 'scripts/package/verify-release.ps1'],
     ['源码选取与清单', 'scripts/lib/release.ps1:Get-WaveleafSourceFiles', 'scripts/lib/release.ps1:Test-WaveleafReleaseHashes'],
@@ -61,6 +73,9 @@ const routes = [
 const tests = [
     ['关闭选择与菜单图标','src/ui/mod.rs:closing_asks_once_and_cancel_keeps_the_decision_open', 'src/ui/tray.rs:tray_and_menu_have_bundled_images', 'src/ui/tray/flyout.rs:tray_panel_is_independent_and_dismisses_on_escape_or_selection'],
     ['两组快捷键清空与恢复', 'src/ui/mod.rs:clear_shortcuts_requires_confirmation_and_restores_both_scopes', 'src/ui/native_keys.rs:bulk_clear_releases_every_key_and_reset_recovers_available_ones'],
+    ['单击、双击与回车打开', 'src/ui/browser/tests.rs:artist_and_album_cards_open_once_while_folder_rows_follow_preferences'],
+    ['托盘退出保存失败与取消', 'src/ui/mod.rs:tray_quit_on_write_failure_can_cancel_or_exit_without_restoring'],
+    ['桌面歌词透明边角与原生拖动', 'src/ui/qa/system.rs:check_popup', 'src/ui/qa/system.rs:check_drag'],
     ['默认快捷方式与安装回滚', 'src/installer/mod.rs:new_install_defaults_to_desktop_and_windows_start_menu', 'src/installer/mac_desktop.rs:only_the_recorded_link_to_this_installation_is_owned', 'src/installer/mac_desktop.rs:install_rolls_back_and_never_overwrites_a_replacement'],
     ['路径草稿与完成页只读', 'src/installer/wizard/paths.rs:setup_paths_keep_drafts_and_finish_readonly'],
     ['升级、配置保留与回滚', 'src/installer/wizard/installations.rs:only_a_single_older_copy_offers_upgrade_and_cancel_keeps_it', 'src/installer/maintenance.rs:only_an_older_verified_install_can_be_upgraded', 'src/installer/deploy/upgrade/tests.rs:upgrades_both_executables_and_preserves_existing_choices', 'src/installer/deploy/upgrade/tests.rs:commit_error_restores_every_original_file'],
@@ -73,8 +88,11 @@ const tests = [
     ['歌词浏览、归位与时间校验', 'src/ui/transport.rs:wheel_browses_then_recenters_and_time_entry_validates_without_losing_focus'],
     ['进度更新与歌词换行', 'src/ui/transport.rs:position_refreshes_only_the_timeline_and_changed_lyrics'],
     ['共享封面与重新扫描', 'src/ui/artwork.rs:directory_cover_is_shared_and_rescan_picks_up_replacement_and_removal', 'src/ui/library.rs:rescan_rebuilds_sections_once_and_reloads_sidecar_for_unchanged_audio'],
-    ['字体逐字节还原', 'src/ui/font.rs:original_regular_face_unchanged'],
+    ['手动输入与动画方向', 'src/ui/style/number.rs:partial_numbers_revert_and_bounds_allow_manual_precision', 'src/ui/style/segments.rs:indicator_slides_resizes_reverses_and_obeys_motion_setting'],
+    ['订阅来源、错误目录与跨端调用', 'src/domain/plugins/tests.rs:subscriptions_pin_the_source_and_never_enable_a_new_plugin', 'src/domain/plugins/tests.rs:malformed_catalogs_are_rejected_as_a_unit', 'harmony/core/src/tests.rs:ffi_owns_and_releases_results'],
     ['队列与随机播放', 'src/domain/queue.rs:shuffle_is_reversible_and_keeps_current'],
+    ['歌词配色与局部重置', 'src/ui/settings/captions/tests.rs:lyric_palette_preview_stages_both_modes_and_supports_local_reset', 'src/ui/settings/captions/tests.rs:bg_picker_previews_until_closed_and_reset_leaves_offset_and_behavior', 'src/domain/transfer.rs:lyric_palette_import_is_atomic_and_does_not_change_unrelated_settings'],
+    ['播放器歌词与单色微调', 'src/ui/settings/captions/tests.rs:player_style_is_available_without_a_track_and_does_not_edit_desktop', 'src/ui/mod.rs:contrast_drag_survives_leaving_the_track_and_preview_opens'],
     ['歌词与时间偏移', 'src/ui/player/lyrics.rs:repeated_timestamps_offset_and_translation'],
     ['断线时跳转', 'src/audio/tests.rs:failed_seek_keeps_position_and_cannot_play_without_an_output'],
     ['同名输出设备', 'src/audio/output.rs:duplicate_adapters_keep_the_chosen_label_or_leave_it_unavailable'],
@@ -174,6 +192,12 @@ function main() {
         (previous && !lstatSync(join(root, output)).isFile())) {
         throw Error('地图入口必须是普通文件 sourcemap/INDEX.md，注意大小写');
     }
+    for (const path of ['plugins/catalog.tsv', 'harmony/build.sh']) {
+        if (!existsSync(join(root, path))) throw Error('缺少资源 ' + path);
+        files.add(path);
+    }
+    scan('harmony/core/src', /^[a-z0-9_]+\.rs$/);
+    scan('harmony/entry/src/main/ets', /^[A-Za-z0-9_]+\.ets$/);
     scan('src', /^[a-z0-9_]+\.(?:rs|ps1)$/);
     scan('locales', /^[a-z_]+\.tsv$/);
     scan('scripts', /^(?:[a-z0-9_-]+\.(?:mjs|ps1|psm1|rs)|mac-imports\.json)$/);

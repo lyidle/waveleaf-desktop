@@ -1,7 +1,13 @@
+mod number;
+pub(crate) use number::number;
+mod segments;
+pub(crate) use segments::segments;
+mod caption;
+pub(crate) mod resize;
 use crate::ui::popup::MenuHint as _;
+pub(crate) use caption::DesktopTitleBar;
 use gpui_kit::{
     component::{Theme, ThemeMode},
-    prelude::FluentBuilder,
     *,
 };
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -72,7 +78,7 @@ impl Ink {
         }
         Theme::update(cx, |theme| {
             theme.font_family = super::font::FAMILY.into();
-            theme.mono_font_family = super::font::FAMILY.into();
+            theme.mono_font_family = super::font::MONO.into();
             let (paper, bg, fg, sub, border, accent, tint, on) = (
                 self.card,
                 self.bg,
@@ -306,37 +312,28 @@ pub fn login_choices(
     choose: impl Fn(crate::platform::login::Login, &mut App) + Clone + 'static,
 ) -> Div {
     use crate::{i18n::tr, platform::login::Login};
-    let mut group = row()
-        .id("startup-choices")
-        .gap(px(2.))
-        .flex_shrink_0()
-        .role(Role::RadioGroup)
-        .aria_label(tr("登录时启动"));
+    let mut group = segments("startup-choices", i).aria_label(tr("登录时启动"));
     for mode in Login::ALL {
         let selected = mode == current;
-        let fg = if selected { i.accent } else { i.sub };
+        let fg = if selected { i.white } else { i.ink };
         let width = match mode {
             Login::Off => 50.,
             Login::Normal => 72.,
             Login::Priority => 104.,
         };
         let choose = choose.clone();
-        group = group.child(
+        group = group.item(
+            selected,
             switch_hit(format!("login-{mode:?}"))
-                .hover(move |v| v.text_color(rgb(if selected { i.ink } else { i.accent })))
+                .hover(move |v| v.text_color(rgb(if selected { i.white } else { i.accent })))
                 .w(px(width))
                 .h(px(30.))
-                .rounded_full()
+                .rounded(px(7.))
                 .flex_shrink_0()
                 .justify_center()
                 .text_size(px(13.))
                 .text_color(rgb(fg))
-                .when(selected, |d| {
-                    d.bg(rgb(i.tint)).font_weight(FontWeight::SEMIBOLD)
-                })
-                .role(Role::RadioButton)
                 .aria_label(mode.label())
-                .aria_toggled(selected.into())
                 .child(mode.label())
                 .on_click(move |_, _, cx| choose(mode, cx)),
         );
@@ -365,22 +362,12 @@ pub fn choice(
     i: Ink,
     on: bool,
 ) -> Stateful<Div> {
-    let (fg, over, bg) = if on {
-        (i.accent, i.ink, i.tint)
-    } else {
-        (i.ink, i.accent, i.bg)
-    };
+    let fg = if on { i.white } else { i.ink };
+    let over = if on { fg } else { i.accent };
     action_content(id, name, icon, fg, over)
-        .border_1()
-        .border_color(rgb(if on {
-            blend(i.card, i.accent, 56)
-        } else {
-            i.border
-        }))
-        .hover(move |v| v.text_color(rgb(over)).border_color(rgb(i.accent)))
-        .bg(rgb(bg))
+        .hover(move |v| v.text_color(rgb(over)))
         .text_size(px(13.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(FontWeight::MEDIUM)
 }
 
 pub fn button(
@@ -484,13 +471,15 @@ mod tests {
     }
 }
 
-pub use {glyph as icon, text as label, title as strong, toggle as switch};
+#[cfg(not(target_os = "linux"))]
+pub use toggle as switch;
+pub use {glyph as icon, text as label, title as strong};
 gpui_kit::assets::icon_assets!(
     pub KitIcons,
     [Scissors, Clipboard, File, ArrowDown, ArrowUp, ArrowLeft, ArrowRight, ArrowUpDown, BookOpen, FileText, AudioLines, AudioWaveform, Check,
      ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Clock, Close, Copy, Delete, Disc3, Download, Eraser, Ellipsis, ExternalLink,
-     Eye, EyeOff, Folder, FolderOpen, FolderPlus, HardDrive, Headphones, Heart, Info,
-     Captions, Lock, LockOpen, Pin, PinOff, Type, MicVocal, FileMusic, ChartColumn, CheckCheck, ClipboardList, CopyPlus, Files, FolderInput, FolderOutput, GalleryHorizontalEnd, ListChecks, ListEnd, ListMinus, ListPlus, ListStart, Music4, UserRound, SlidersHorizontal, Keyboard, Languages, ListMusic, Loader, LocateFixed, Maximize2, Minus, Monitor, Moon, Music, Music2, Palette, Pause, Pencil, Play, Plus, Power, RefreshCw,
+     Eye, EyeOff, FileClock, Folder, FolderOpen, FolderPlus, HardDrive, Headphones, Heart, Info, Layers,
+     Captions, Lock, LockOpen, Pin, PinOff, Type, MicVocal, FileMusic, ChartColumn, CheckCheck, ClipboardList, CopyPlus, Files, FolderInput, FolderOutput, GalleryHorizontalEnd, ListChecks, ListEnd, ListMinus, ListPlus, ListStart, Music4, UserRound, SlidersHorizontal, Keyboard, Languages, ListMusic, Loader, LocateFixed, Maximize2, Minus, Monitor, Moon, Music, Music2, Palette, Pause, Pencil, Play, Plus, Power, Puzzle, RefreshCw,
      Repeat, Repeat1, RotateCcw, RotateCw, Search, Settings, Shuffle, SkipBack, SkipForward, Square, SquareCheck, Sun,
      Trash, Upload, Volume1, Volume2, VolumeX, WindowClose, WindowMaximize, WindowMinimize, WindowRestore, X]
 );
@@ -521,6 +510,7 @@ pub fn brand(i: Ink, n: f32) -> Div {
         .child(bar(0.18))
 }
 
+#[cfg(not(target_os = "linux"))]
 pub fn hit(id: impl Into<SharedString>, i: Ink) -> Stateful<Div> {
     switch_hit(id)
         .hover(move |s| s.text_color(rgb(i.accent)))
@@ -534,21 +524,7 @@ pub fn tool(
     hint: impl Into<SharedString>,
     i: Ink,
 ) -> Stateful<Div> {
-    let hint = hint.into();
-    {
-        let id = id.into();
-        hit(id.clone(), i)
-            .group(id.clone())
-            .size(px(32.))
-            .rounded(px(7.))
-            .border_1()
-            .border_color(rgb(i.border))
-            .aria_label(hint.clone())
-            .menu_hint(move |w, cx| component::tooltip::Tooltip::new(hint.clone()).build(w, cx))
-            .child(
-                glyph(glyph_name, 16., i.sub).group_hover(id, move |s| s.text_color(rgb(i.accent))),
-            )
-    }
+    icon_button(id, glyph_name, 16., hint, i.sub, i.accent)
 }
 pub fn panel(i: Ink) -> Div {
     surface(i).p(px(17.)).gap(px(14.)).flex_shrink_0()
@@ -662,12 +638,8 @@ pub fn icon_button(
         .aria_label(hint.clone())
         .size(px(32.))
         .rounded(px(7.))
-        .border_1()
-        .border_color(rgba((fg << 8) | 0x37))
-        .hover(move |s| {
-            s.border_color(rgba((over << 8) | 0x98))
-                .bg(rgba((over << 8) | 0x0c))
-        })
+        .hover(move |s| s.bg(rgba((over << 8) | 0x1a)))
+        .active(move |s| s.bg(rgba((over << 8) | 0x2b)))
         .flex_shrink_0()
         .justify_center()
         .cursor_pointer()

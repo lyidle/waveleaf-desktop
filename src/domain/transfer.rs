@@ -2,8 +2,8 @@
 //! may be applied. Installation identity, caches and the audio index stay local.
 use super::{
     catalog::Playlist,
-    config::Config,
-    lyrics::{self, Desktop, PlayerStyle, Theme},
+    config::{Config, MotionMode, SingleClick},
+    lyrics::{Desktop, PlayerStyle, Theme},
     shortcuts::Bindings,
 };
 use crate::{
@@ -73,6 +73,8 @@ pub enum Payload {
         language: Language,
         login: Login,
         minimize_to_tray: Option<bool>,
+        single_click_open: SingleClick,
+        motion_mode: MotionMode,
         output: String,
         volume: u8,
         pinned: bool,
@@ -99,6 +101,8 @@ impl Payload {
                 language: c.language,
                 login: c.login,
                 minimize_to_tray: c.minimize_to_tray,
+                single_click_open: c.single_click_open,
+                motion_mode: c.motion_mode,
                 output: c.output.clone(),
                 volume: c.volume,
                 pinned: c.pinned,
@@ -110,7 +114,15 @@ impl Payload {
             Part::Equalizer => Self::Equalizer(c.eq.clone()),
             Part::Desktop => Self::Desktop(Box::new(c.desktop.clone())),
             Part::Player => Self::Player(c.player_style),
-            Part::Themes => Self::Themes(c.desktop.themes.clone()),
+            Part::Themes => Self::Themes(
+                c.desktop
+                    .palettes()
+                    .map(|(name, colors)| Theme {
+                        name: name.to_owned(),
+                        colors,
+                    })
+                    .collect(),
+            ),
             Part::Playlists => Self::Playlists(c.catalog.playlists.clone()),
         }
     }
@@ -151,8 +163,7 @@ impl Payload {
             invalid
         );
         if expected == Part::All {
-            // Config allows absent fields for local initialisation. An imported
-            // snapshot must never silently reset a missing section to defaults.
+            // Full snapshots include the nullable settings as well.
             let raw: serde_json::Value = serde_json::from_slice(&bytes)?;
             let data = raw["payload"]["data"].as_object().context(invalid)?;
             let required = serde_json::to_value(Config::default())?;
@@ -178,6 +189,8 @@ impl Payload {
                 language,
                 login,
                 minimize_to_tray,
+                single_click_open,
+                motion_mode,
                 ref output,
                 volume,
                 pinned,
@@ -188,6 +201,8 @@ impl Payload {
                 next.language = language;
                 next.login = login;
                 next.minimize_to_tray = minimize_to_tray;
+                next.single_click_open = single_click_open;
+                next.motion_mode = motion_mode;
                 next.output = output.clone();
                 next.volume = volume;
                 next.pinned = pinned;
@@ -199,19 +214,7 @@ impl Payload {
             Self::Equalizer(eq) => next.eq = eq.clone(),
             Self::Desktop(settings) => next.desktop = (**settings).clone(),
             Self::Player(style) => next.player_style = *style,
-            Self::Themes(themes) => {
-                for theme in themes {
-                    // Built-in swatches can also be shared by themselves.
-                    if let Some(index) = lyrics::PRESETS
-                        .iter()
-                        .position(|(n, p)| *n == theme.name && *p == theme.colors)
-                    {
-                        next.desktop.choose_palette(index);
-                    } else if !next.desktop.themes.contains(theme) {
-                        next.desktop.themes.push(theme.clone());
-                    }
-                }
-            }
+            Self::Themes(themes) => next.desktop.import_themes(themes)?,
             Self::Playlists(lists) => {
                 for list in lists {
                     if let Some(prev) = next.catalog.playlists.iter().find(|p| p.name == list.name)
@@ -237,12 +240,24 @@ mod tests {
         let file = dir.path().join("backup.json");
         let mut c = Config {
             volume: 19,
+            single_click_open: SingleClick {
+                tracks: true,
+                lists: true,
+                cards: false,
+            },
+            motion_mode: MotionMode::Off,
             login_owner: Some("local identity".into()),
             ..Default::default()
         };
         c.catalog
             .create("Favorites", vec![dir.path().join("private-song.wav")])?;
-        c.desktop.add_theme("Ink")?;
+        c.desktop.save_theme(
+            "",
+            Theme {
+                name: "Ink".into(),
+                colors: c.desktop.layouts.map(|l| l.colors),
+            },
+        )?;
         for part in [
             Part::All,
             Part::General,
@@ -262,13 +277,37 @@ mod tests {
                 matches!(part, Part::All | Part::Playlists)
             );
             let decoded = Payload::read(&file, part)?;
-            let result = decoded.prepare(&Config::default())?;
+            let destination = Config {
+                volume: 42,
+                ..Default::default()
+            };
+            let result = decoded.prepare(&destination)?;
+            assert_eq!(
+                result.single_click_open,
+                if matches!(part, Part::All | Part::General) {
+                    SingleClick {
+                        tracks: true,
+                        lists: true,
+                        cards: false,
+                    }
+                } else {
+                    SingleClick::default()
+                }
+            );
+            assert_eq!(
+                result.motion_mode,
+                if matches!(part, Part::All | Part::General) {
+                    MotionMode::Off
+                } else {
+                    MotionMode::On
+                }
+            );
             assert_eq!(
                 result.volume,
                 if matches!(part, Part::All | Part::General) {
-                    19
+                    c.volume
                 } else {
-                    65
+                    destination.volume
                 }
             );
             assert!(
@@ -303,9 +342,58 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn lyric_palette_import_is_atomic_and_does_not_change_unrelated_settings() -> Result<()> {
+        let mut source = Config::default();
+        let original = Theme::original("朱砂").unwrap();
+        let mut red = original.clone();
+        red.colors[1].next = 0xabcdee;
+        source.desktop.save_theme("朱砂", red.clone())?;
+        let mut extra = red.clone();
+        extra.name = "Ruby".into();
+        source.desktop.save_theme("", extra.clone())?;
+        let mut destination = Config::default();
+        destination.desktop.choose_palette("晨雾")?;
+        destination.desktop.offset = 450;
+        destination.desktop.mode = Some(1);
+        destination.player_style.size = 28;
+        let payload = Payload::from_config(&source, Part::Themes);
+        let merged = payload.prepare(&destination)?;
+        assert_eq!(merged.desktop.selected, destination.desktop.selected);
+        assert_eq!(merged.desktop.layouts, destination.desktop.layouts);
+        assert_eq!(merged.desktop.mode, Some(1));
+        assert_eq!(merged.desktop.offset, 450);
+        assert_eq!(merged.player_style.size, 28);
+        assert_eq!(merged.desktop.palette("Ruby"), Some(extra.clone()));
+        assert_eq!(merged.desktop.palette("朱砂"), Some(red.clone()));
+        assert_eq!(payload.prepare(&merged)?.desktop, merged.desktop);
+        assert!(Payload::Themes(vec![original]).prepare(&merged).is_err());
+        let before = destination.desktop.clone();
+        let mut conflict = extra.clone();
+        conflict.name = "RUBY".into();
+        assert!(
+            destination
+                .desktop
+                .import_themes(&[red.clone(), extra, conflict])
+                .is_err()
+        );
+        assert_eq!(destination.desktop, before);
+        let initial = Config::default();
+        let changed = Payload::Themes(vec![red.clone()]).prepare(&initial)?;
+        assert_eq!(changed.desktop.layouts.map(|l| l.colors), red.colors);
+        Ok(())
+    }
+
+    #[test]
     fn malformed_import_and_duplicate_names_do_not_touch_target() -> Result<()> {
         let mut before = Config::default();
-        before.desktop.add_theme("Sky")?;
+        before.desktop.save_theme(
+            "",
+            Theme {
+                name: "Sky".into(),
+                colors: before.desktop.layouts.map(|l| l.colors),
+            },
+        )?;
+        let unchanged = serde_json::to_value(&before)?;
         let mut bad = before.clone();
         bad.desktop.themes[0].colors[0].shadow = 1;
         assert!(
@@ -319,8 +407,7 @@ mod tests {
                 .prepare(&before)
                 .is_err()
         );
-        assert_eq!(before.desktop.themes.len(), 1);
-        assert_eq!(before.volume, 65);
+        assert_eq!(serde_json::to_value(&before)?, unchanged);
         Ok(())
     }
 }

@@ -11,6 +11,7 @@ use crate::{
 };
 use popup::Item;
 use std::{collections::HashSet, path::PathBuf, sync::Arc};
+mod collection;
 mod files;
 mod information;
 
@@ -116,7 +117,6 @@ impl Center {
             self.transport.queue = Queue::new(vec![now.path.clone()], &now.path, false);
         }
         self.transport.queue.insert(items, next);
-        self.selection.reset();
         self.report(
             Ok(()),
             if next {
@@ -232,62 +232,17 @@ impl Center {
             MediaAction::Play => self.play_indices(ids, false, cx),
             MediaAction::Shuffle => self.play_indices(ids, true, cx),
             MediaAction::Next | MediaAction::Append => {
+                self.selection.reset();
                 self.enqueue(ids, matches!(cmd, MediaAction::Next), cx)
             }
             MediaAction::Save => self.playlist_menu(self.item_paths(ids), at, w, cx),
             MediaAction::Create => self.create_playlist(self.item_paths(ids), w, cx),
-            MediaAction::Artist => self.artist_menu(track, at, w, cx),
-            MediaAction::Album => {
-                if let Some(&n) = self
-                    .library
-                    .album_ids
-                    .get(&library::collections::album_id(track))
-                {
-                    self.select_scope(Scope::Album(n), w, cx);
-                }
-            }
+            MediaAction::Artist => collection::artist_menu(track, at, w, cx, self.i),
+            MediaAction::Album => collection::album(track, w, cx),
             MediaAction::Reveal => cx.reveal_path(&track.path),
             MediaAction::Details => self.information(id, w, cx),
             MediaAction::Remove => self.remove_items(ids, w, cx),
             _ => self.file_action(cmd, ids, w, cx),
-        }
-    }
-    fn artist_menu(&self, t: &Track, at: Point<Pixels>, w: &mut Window, cx: &mut Cx) {
-        let mut artists = Vec::new();
-        for name in library::collections::artists(t) {
-            let key = name.to_lowercase();
-            let owner = cx.weak_entity();
-            let item = Item::new(
-                format!("artist-{}", artists.len()),
-                "mic-vocal",
-                if name.is_empty() {
-                    tr("未知艺术家")
-                } else {
-                    name
-                }
-                .to_owned(),
-                move |w, cx| {
-                    let _ = owner.update(cx, |s, cx| {
-                        if let Some(&k) = s.library.artist_ids.get(&key) {
-                            s.select_scope(Scope::Artist(k), w, cx)
-                        }
-                    });
-                },
-            );
-            artists.push(item);
-        }
-        if artists.len() == 1 {
-            let key = library::collections::artists(t)[0].to_lowercase();
-            let owner = cx.weak_entity();
-            w.defer(cx, move |w, cx| {
-                let _ = owner.update(cx, |s, cx| {
-                    if let Some(&k) = s.library.artist_ids.get(&key) {
-                        s.select_scope(Scope::Artist(k), w, cx)
-                    }
-                });
-            });
-        } else {
-            popup::open(at, artists, self.i.menu(), w, cx);
         }
     }
     fn playlist_menu(&self, paths: Vec<PathBuf>, at: Point<Pixels>, w: &mut Window, cx: &mut Cx) {

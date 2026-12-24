@@ -1,4 +1,7 @@
 mod captions;
+mod navigation;
+pub(super) mod plugins;
+pub(super) use captions::CaptionSettings;
 mod storage;
 mod transfer;
 use super::*;
@@ -19,63 +22,6 @@ fn profile_target(text: &str) -> Result<PathBuf> {
 }
 
 impl Center {
-    pub(super) fn settings_nav(&self, compact: bool, cx: &Cx) -> Div {
-        let i = self.i;
-        let bg = blend(i.card, i.bg, 65);
-        let mut menu = col()
-            .w(px(if compact {
-                166.
-            } else if crate::i18n::tag() == "en" {
-                224.
-            } else {
-                195.
-            }))
-            .h_full()
-            .flex_shrink_0()
-            .bg(rgb(bg))
-            .border_r_1()
-            .border_color(rgb(i.border))
-            .px(px(13.))
-            .pt(px(21.))
-            .gap(px(6.))
-            .child(text(tr("设置"), 13., i.sub).px(px(12.)).mb(px(7.)));
-        for (page, icon, label) in [
-            (Page::General, "settings", tr("常规设置")),
-            (Page::Appearance, "palette", tr("外观设置")),
-            (Page::Desktop, "captions", tr("桌面歌词")),
-            (Page::Keys, "keyboard", tr("快捷键")),
-            (Page::Storage, "hard-drive", tr("存储与迁移")),
-            (Page::About, "info", tr("关于听澜")),
-            (Page::Library, "arrow-left", tr("返回音乐库")),
-        ] {
-            let active = self.page == page;
-            let id = if page == Page::Library {
-                menu = menu.child(div().mx(px(10.)).my(px(9.)).h(px(1.)).bg(rgb(i.border)));
-                "back-library".to_string()
-            } else {
-                format!("open-{icon}")
-            };
-            let fg = if active { i.accent } else { i.sub };
-            menu = menu.child(
-                clickable(id, if active { i.tint } else { bg }, i.tint)
-                    .w_full()
-                    .h(px(39.))
-                    .gap(px(9.))
-                    .px(px(10.))
-                    .child(glyph(icon, 16., fg))
-                    .child(
-                        text(label, 14., if active { fg } else { i.ink })
-                            .min_w_0()
-                            .flex_1()
-                            .line_height(px(17.))
-                            .line_clamp(2),
-                    )
-                    .on_click(cx.listener(move |s, _, w, cx| s.show_page(page, w, cx))),
-            );
-        }
-        menu
-    }
-
     fn choose_login(&mut self, next: Login, cx: &mut Cx) {
         if self.setting_busy {
             return;
@@ -216,15 +162,14 @@ impl Center {
         let issue = path_field::parse(&value).err();
         let enabled = dirty && issue.is_none();
         let mut heading = row()
-            .gap(px(7.))
+            .gap(px(8.))
             .child(glyph("hard-drive", 17., i.accent))
             .child(title(tr("数据目录"), 16., i.ink))
             .child(text("*", 15., i.red))
             .child(grow());
         if dirty {
             heading = heading.child(
-                button("restore-root", tr("重置"), "rotate-ccw", i, false)
-                    .aria_label(tr("恢复当前位置"))
+                tool("restore-root", "rotate-ccw", tr("恢复当前位置"), i)
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, w, cx| {
@@ -236,8 +181,7 @@ impl Center {
         }
         heading = heading
             .child(
-                button("copy-root", tr("复制"), "copy", i, false)
-                    .aria_label(tr("复制当前数据目录路径"))
+                tool("copy-root", "copy", tr("复制当前数据目录路径"), i)
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, _, cx| {
@@ -249,8 +193,7 @@ impl Center {
                     })),
             )
             .child(
-                button("open-root", tr("打开"), "folder-open", i, false)
-                    .aria_label(tr("打开当前数据目录"))
+                tool("open-root", "folder-open", tr("打开当前数据目录"), i)
                     .tab_index(0)
                     .focus_visible(move |v| v.bg(rgb(i.tint)))
                     .on_click(cx.listener(|s, _, _, cx| {
@@ -284,7 +227,8 @@ impl Center {
             .gap(px(14.))
             .child(
                 panel(i)
-                    .gap(px(11.))
+                    .p(px(18.))
+                    .gap(px(12.))
                     .child(heading)
                     .child(
                         row()
@@ -388,6 +332,72 @@ impl Center {
                     s.remember_close(minimize != Some(true), cx);
                 })),
         );
+        use crate::domain::config::MotionMode;
+        let mut animations = segments("motion-policy", i).w(px(316.));
+        for (mode, id, name, glyph) in [
+            (
+                MotionMode::System,
+                "motion-system",
+                tr("跟随系统"),
+                "monitor",
+            ),
+            (MotionMode::On, "motion-on", tr("开启"), "check"),
+            (MotionMode::Off, "motion-off", tr("关闭"), "x"),
+        ] {
+            let active = self.c.motion_mode == mode;
+            animations = animations.item(
+                active,
+                choice(id, name, glyph, i, active)
+                    .flex_1()
+                    .h(px(36.))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if active {
+                            return;
+                        }
+                        s.preference(cx, |c| c.motion_mode = mode);
+                        s.c.motion_mode.apply(cx);
+                    })),
+            );
+        }
+        let actions = self.c.single_click_open;
+        let mut opening = panel(i)
+            .gap(px(8.))
+            .child(title(tr("列表打开方式"), 16., i.ink));
+        for (key, label, current) in [
+            ("tracks", tr("歌曲与播放队列"), actions.tracks),
+            ("lists", tr("歌单与文件夹"), actions.lists),
+            ("cards", tr("艺术家与专辑"), actions.cards),
+        ] {
+            let mut clicks =
+                segments(SharedString::from(format!("open-action-{key}")), i).aria_label(label);
+            for (suffix, text, single) in
+                [("double", tr("双击"), false), ("single", tr("单击"), true)]
+            {
+                let active = current == single;
+                clicks = clicks.item(
+                    active,
+                    choice(format!("open-{key}-{suffix}"), text, "", i, active)
+                        .min_w(px(68.))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            if !active {
+                                s.library.picked = None;
+                                s.preference(cx, |c| match key {
+                                    "tracks" => c.single_click_open.tracks = single,
+                                    "lists" => c.single_click_open.lists = single,
+                                    _ => c.single_click_open.cards = single,
+                                });
+                            }
+                        })),
+                );
+            }
+            opening = opening.child(
+                row()
+                    .gap(px(12.))
+                    .child(text(label, 14., i.ink).min_w_0().truncate())
+                    .child(grow())
+                    .child(clicks),
+            );
+        }
         let mut output = panel(i).gap(px(4.)).child(
             row()
                 .mb(px(3.))
@@ -403,7 +413,7 @@ impl Center {
             .size_full()
             .gap(px(9.))
             .child(
-                self.head(tr("常规设置"), tr("管理播放设备、启动与关闭方式。"))
+                self.head(tr("常规设置"), tr("调整列表操作、界面动效、播放设备和启动选项。"))
                     .child(self.transfer_actions(Part::General, i, cx)),
             )
             .child(
@@ -415,10 +425,19 @@ impl Center {
                     .child(
                         col()
                             .gap(px(13.))
-                            .pr(px(7.))
+                            .pr(px(RAIL + 7.))
+                            .child(opening)
+                            .child(panel(i).child(
+                                row().gap(px(12.))
+                                    .child(col().flex_1().min_w_0().gap(px(5.))
+                                        .child(title(tr("界面动效"),16.,i.ink))
+                                        .child(text(tr("控制菜单和播放页的过渡，以及桌面歌词的悬浮和换句动效。"),13.,i.sub)))
+                                    .child(animations)
+                            ))
                             .child(output)
                             .child(starts)
-                            .child(close),
+                            .child(close)
+                            ,
                     ),
             )
     }

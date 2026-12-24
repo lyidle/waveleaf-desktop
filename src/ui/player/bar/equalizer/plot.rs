@@ -244,7 +244,7 @@ impl Center {
             )
             .child(text(db(gain), 13., i.ink).text_right().w(px(76.)))
             .child(
-                choice("eq-auto", tr("自动增益"), "", i, c.automatic).on_click(cx.listener(
+                button("eq-auto", tr("自动增益"), "", i, c.automatic).on_click(cx.listener(
                     |s, _, _, cx| {
                         s.tune(cx, |eq| {
                             eq.session.current.automatic ^= true;

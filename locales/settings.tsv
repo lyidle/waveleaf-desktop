@@ -4,6 +4,15 @@ zh-CN	en	ja
 高优先级	High priority	高優先度
 常规	Normal	通常
 关闭	Off	オフ
+列表打开方式	List actions	リストの開き方
+开启	On	オン
+界面动效	Interface animations	画面のアニメーション
+控制菜单和播放页的过渡，以及桌面歌词的悬浮和换句动效。	Animate menus, the player, desktop lyric controls and line changes.	メニューと再生画面の切り替え、デスクトップ歌詞のホバー表示と行送りにアニメーションを使います。
+单击	Single-click	シングルクリック
+双击	Double-click	ダブルクリック
+歌曲与播放队列	Songs and queue	曲と再生キュー
+歌单与文件夹	Playlists and folders	プレイリストとフォルダー
+艺术家与专辑	Artists and albums	アーティストとアルバム
 高优先级使用当前用户的登录任务，启动两秒后恢复普通优先级。	High priority uses a logon task for this user. Normal priority resumes after two seconds.	高優先度ではログオンタスクを使い、起動の 2 秒後に通常の優先度に戻ります。
 高优先级使用当前用户的交互式 LaunchAgent，下次登录生效。	High priority uses a per-user interactive LaunchAgent at next login.	高優先度では次のログインからユーザー専用の対話型 LaunchAgent を使います。
 程序路径不可用	App path unavailable.	アプリのパスが無効です。
@@ -15,7 +24,6 @@ zh-CN	en	ja
 找不到主目录	Home directory not found.	ホームフォルダーが見つかりません。
 登录项指向其他位置	Login item points to another location.	ログイン項目が別の場所を指しています。
 已存在其他同名登录项	A login item with this name already exists.	この名前のログイン項目はすでに存在します。
-此平台不支持登录启动	Start at login is unavailable here.	この環境はログイン時の起動に対応していません。
 请选择一个空文件夹，原数据将保留	Choose an empty folder. Original data will be kept.	空のフォルダーを選択してください。元のデータは保持されます。
 系统混音器已静音，请检查设备和应用音量	Audio muted in Windows. Check device and app volume.	Windows で消音中です。機器とアプリの音量を確認してください。
 播放设备	Audio output	出力機器
@@ -38,10 +46,10 @@ zh-CN	en	ja
 版本 {0}  ·  {1}  ·  Rust / GPUI Kit	Version {0}  ·  {1}  ·  Rust / GPUI Kit	バージョン {0}  ·  {1}  ·  Rust / GPUI Kit
 应用许可	App license	アプリのライセンス
 GNU GPL 第 3 版 · GPL-3.0-only	GNU GPL version 3 · GPL-3.0-only	GNU GPL 第 3 版 · GPL-3.0-only
-霞鹜文楷	LXGW WenKai	LXGW WenKai
 收起许可	Hide license	閉じる
 查看许可	View license	表示
 完整许可与第三方声明	Licenses and third-party notices	ライセンスとサードパーティの表記
-包含应用、字体、图标和依赖的许可文本。	Includes the app, fonts, icons and libraries.	アプリ、フォント、アイコン、ライブラリを含みます。
+包含应用、图标和依赖的许可文本。	Includes the app, icons and libraries.	アプリ、アイコン、ライブラリを含みます。
 导出全部	Export all	すべて書き出す
-管理播放设备、启动与关闭方式。	Manage playback devices, startup and closing behavior.	再生デバイス、起動と終了時の動作を設定します。
+调整列表操作、界面动效、播放设备和启动选项。	Set list actions, animations, audio output and startup options.	リストの操作、アニメーション、再生デバイス、起動時の動作を設定します。
+支持提前启动的桌面会优先启动应用，其他桌面按常规方式启动。	Desktops that support early startup launch the app sooner. Other desktops start it normally.	早期起動に対応したデスクトップでは優先的に、それ以外では通常どおり起動します。

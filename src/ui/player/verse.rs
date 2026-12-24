@@ -90,11 +90,14 @@ impl Center {
         let center = self.detail.scroll.frame(at.saturating_sub(1), w, cx);
         let base = center.floor() as usize;
         let width = w.viewport_size().width * 0.43 - px(1.);
-        let size = cfg.size as f32;
-        let line_height = px(size * 1.36);
-        let sub_size = (size * 0.65).clamp(12., 21.);
+        let metrics = lyric_style::Metrics::new(cfg);
+        let lyric_style::Metrics {
+            size,
+            line_height,
+            aux_height,
+            ..
+        } = metrics;
         let gap = px(cfg.gap as f32);
-        let aux_height = px(sub_size * 1.42);
         let step = f32::from(line_height + gap);
         let mut style = w.text_style();
         style.font_weight = FontWeight::SEMIBOLD;
@@ -170,21 +173,7 @@ impl Center {
                     },
                 )]);
             }
-            let main = aligned(
-                div()
-                    .w_full()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(size))
-                    .line_height(line_height)
-                    .line_clamp(4)
-                    .text_color(if active {
-                        rgba(0xffffffa3)
-                    } else {
-                        rgba(0xffffffff)
-                    })
-                    .child(lyric),
-                cfg.align,
-            );
+            let main = metrics.main(lyric, active, cfg.align);
             let full = line.clone();
             let mut block = col()
                 .control(format!("lyric-{n}"))
@@ -205,14 +194,7 @@ impl Center {
                 block = block.menu_hint(move |w, cx| Tooltip::new(full.clone()).build(w, cx));
             }
             for t in subtitles(n) {
-                block = block.child(aligned(
-                    text(t, sub_size, 0xffffff)
-                        .w_full()
-                        .line_height(aux_height)
-                        .opacity(0.78)
-                        .truncate(),
-                    cfg.align,
-                ));
+                block = block.child(metrics.subtitle(t, cfg.align));
             }
             layout = layout.child(block);
             top += extent + gap;

@@ -83,7 +83,7 @@ impl Transport {
             target: 0,
             seek_bounds: Default::default(),
             volume_bounds: Default::default(),
-            last_volume: 65,
+            last_volume: Config::DEFAULT_VOLUME,
             muted: false,
             remember: false,
             count_next: false,

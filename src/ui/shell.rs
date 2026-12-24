@@ -95,6 +95,7 @@ impl Center {
                         0xffffff,
                         0xc4ceff,
                     )
+                    .size(px(28.))
                     .occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|s, _, w, cx| s.toggle_detail(w, cx))),
@@ -120,11 +121,12 @@ impl Center {
                         0xffffff,
                         0xc4ceff,
                     )
+                    .size(px(28.))
                     .occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|_, _, w, _| w.toggle_fullscreen())),
                 );
-            return bar.child(head);
+            return bar.child(head.flex_1().min_w_0()).caption_buttons(0xffffff);
         }
         let mut bar = TitleBar::new()
             .bg(rgb(i.card))
@@ -196,13 +198,16 @@ impl Center {
             )
         }));
         bar.child(
-            head.child(self.language_menu(cx))
+            head.flex_1()
+                .min_w_0()
+                .child(self.language_menu(cx))
                 .child(mode)
                 .child(settings)
                 .when(!cfg!(target_os = "macos"), |h| {
                     h.child(div().ml(px(6.)).w(px(1.)).h(px(16.)).bg(rgb(i.border)))
                 }),
         )
+        .caption_buttons(i.ink)
     }
 
     pub(super) fn library_body(&mut self, w: &mut Window, cx: &mut Cx) -> Div {
@@ -293,7 +298,10 @@ impl Center {
             );
         let mut folders = col().id("folders").flex_shrink_0().gap(px(4.));
         for (index, root) in self.c.roots.iter().enumerate() {
-            let selected = self.library.scope == Scope::Folder(index) && self.page == Page::Library;
+            let item = BrowseItem::Collection(Scope::Folder(index));
+            let selected = (self.library.scope == Scope::Folder(index)
+                || self.library.picked == Some(item))
+                && self.page == Page::Library;
             let label = library::folder_name(root);
             let dir = root.display().to_string();
             let fg = if selected { i.accent } else { i.ink };
@@ -338,7 +346,7 @@ impl Center {
                 .child(remove)
                 .menu_hint(move |w, cx| Tooltip::new(dir.clone()).build(w, cx))
                 .on_click(
-                    cx.listener(move |s, _, w, cx| s.select_scope(Scope::Folder(index), w, cx)),
+                    cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx)),
                 ),
             );
         }
@@ -376,19 +384,12 @@ impl Center {
                     .child(text(desc, 14., i.sub)),
             )
         };
-        for (app, label, desc) in [
-            (true, tr("应用许可"), tr("GNU GPL 第 3 版 · GPL-3.0-only")),
-            (
-                false,
-                tr("霞鹜文楷"),
-                "LXGW WenKai Regular 1.530  ·  SIL Open Font License 1.1",
-            ),
-        ] {
-            let open = self.license.as_ref().is_some_and(|(kind, _)| *kind == app);
+        {
+            let open = self.license.is_some();
             info = info.child(divider()).child(
-                line(label, desc).child(
+                line(tr("应用许可"), tr("GNU GPL 第 3 版 · GPL-3.0-only")).child(
                     button(
-                        if app { "app-license" } else { "font-license" },
+                        "app-license",
                         if open {
                             tr("收起许可")
                         } else {
@@ -401,24 +402,20 @@ impl Center {
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.license = if open {
                             None
-                        } else if app {
+                        } else {
                             match crate::platform::notices::project() {
-                                Ok(body) => Some((true, body.into())),
+                                Ok(body) => Some(body.into()),
                                 Err(e) => {
                                     s.report(Err(e), "");
                                     None
                                 }
                             }
-                        } else {
-                            Some((false, font::LICENSE.into()))
                         };
                         cx.notify();
                     })),
                 ),
             );
-            if let Some((kind, body)) = &self.license
-                && *kind == app
-            {
+            if let Some(body) = &self.license {
                 info = info.child(
                     text(body.clone(), 13., i.sub)
                         .line_height(px(19.))
@@ -429,7 +426,7 @@ impl Center {
         info = info.child(divider()).child(
             line(
                 tr("完整许可与第三方声明"),
-                tr("包含应用、字体、图标和依赖的许可文本。"),
+                tr("包含应用、图标和依赖的许可文本。"),
             )
             .child(
                 button("export-notices", tr("导出全部"), "file-text", i, false).on_click(
@@ -478,8 +475,29 @@ impl Center {
             return;
         }
         let key = e.keystroke.key.as_str();
+        if key == "escape" && self.dismiss_color(w, cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         let search = self.library.input.focus_handle(cx);
-        if key == "escape" {
+        if key == "enter"
+            && e.keystroke.modifiers == Modifiers::default()
+            && !e.is_held
+            && self.focus.is_focused(w)
+            && self.page == Page::Library
+            && !self.selection.active
+            && let Some(item) = self.library.picked
+            && match item {
+                BrowseItem::Queue(..) => self.bar.queue_open(),
+                _ => !self.detail.open && !self.bar.queue_open(),
+            }
+        {
+            self.open_item(item, w, cx);
+        } else if key == "escape" {
+            if self.library.picked.take().is_some() {
+                cx.notify();
+            }
             if self.bar.dismiss() {
                 cx.notify();
             } else if self.selection.active {
@@ -489,6 +507,8 @@ impl Center {
                 self.toggle_detail(w, cx);
             } else if self.studio.editing.is_some() {
                 self.load_look(w, cx);
+            } else if self.captions.draft.is_some() {
+                self.cancel_caption(w, cx);
             } else if self.page != Page::Library {
                 self.show_page(Page::Library, w, cx);
             } else if search.is_focused(w) || !self.library.query.is_empty() {
@@ -524,9 +544,11 @@ impl Render for Center {
         if self.transport.current.is_none() && self.detail.open {
             self.detail = Default::default();
         }
-        let detail = self.detail.progress(w);
+        let detail = self.detail.progress(w, cx);
         self.regions.expansion = detail;
-        let page = if self.studio.editing.is_some() {
+        let page = if self.captions.draft.is_some() {
+            11
+        } else if self.studio.editing.is_some() {
             10
         } else {
             self.page as u8
@@ -547,8 +569,10 @@ impl Render for Center {
             Page::General
             | Page::Appearance
             | Page::Keys
+            | Page::PlayerLyrics
             | Page::Desktop
             | Page::Storage
+            | Page::Plugins
             | Page::About => {
                 body = body.child(self.settings_nav(compact, cx));
                 let content = match self.page {
@@ -556,6 +580,8 @@ impl Render for Center {
                     Page::Storage => self.storage_settings(cx),
                     Page::Appearance => self.appearance(cx),
                     Page::Keys => self.keys_page(cx),
+                    Page::PlayerLyrics => self.player_lyrics_settings(cx),
+                    Page::Plugins => self.plugin_page(w, cx),
                     Page::Desktop => self.desktop_settings(w, cx),
                     _ => self.about(cx),
                 };
@@ -621,5 +647,7 @@ impl Render for Center {
             )
             .children(self.reveal_layer(w, cx))
             .child(popup::layer(w, cx))
+            .children(crate::ui::style::resize::grips(w))
+            .children(decision::shield(w, cx))
     }
 }

@@ -5,7 +5,9 @@ use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
 use std::{path::PathBuf, time::Instant};
 mod bar;
 pub(super) mod desktop;
+mod lyric_style;
 mod lyrics;
+pub(super) use lyric_style::sample_lines;
 mod time;
 mod verse;
 pub(super) use {bar::Bar, desktop::Desk};
@@ -53,7 +55,10 @@ impl Detail {
         let t = (start.elapsed().as_secs_f32() / 0.31).min(1.);
         self.from + (target - self.from) * (t * t * (3. - 2. * t))
     }
-    pub fn progress(&mut self, w: &mut Window) -> f32 {
+    pub fn progress(&mut self, w: &mut Window, cx: &App) -> f32 {
+        if cx.reduce_motion() {
+            self.start = None;
+        }
         if let Some(start) = self.start {
             if start.elapsed().as_secs_f32() < 0.31 {
                 w.request_animation_frame();
@@ -244,7 +249,11 @@ impl Center {
                 tint: blend(self.i.tint, dark.tint, part),
                 accent: blend(self.i.accent, dark.accent, part),
                 white: blend(self.i.white, dark.white, part),
-                ..self.i
+                red: blend(self.i.red, dark.red, part),
+                orange: blend(self.i.orange, dark.orange, part),
+                green: blend(self.i.green, dark.green, part),
+                dark: self.i.dark || progress > 0.5,
+                bg: blend(self.i.bg, dark.bg, part),
             }
         } else {
             self.i

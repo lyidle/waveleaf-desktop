@@ -3,6 +3,115 @@ use crate::storage::library::{Tags, Track};
 use gpui_kit::{AppContext, MouseButton, TestAppContext, base::Root, point, px, size};
 
 #[gpui_kit::test]
+fn artist_and_album_cards_open_once_while_folder_rows_follow_preferences(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+    let (db, config) = Store::open(temp.path().to_owned()).unwrap();
+    cx.update(gpui_kit::init);
+    let mut subject = None;
+    let (_, cx) = cx.add_window_view(|w, cx| {
+        let view = cx.new(|cx| {
+            let mut s = Center::new(db, config, w, cx);
+            let mut track = Track {
+                path: temp.path().join("A.wav"),
+                size: 0,
+                modified: 0,
+                tags: Tags::default(),
+                search: String::new(),
+            };
+            track.apply(Tags {
+                title: "A".into(),
+                album: "Album".into(),
+                artist: "Artist".into(),
+                ..Default::default()
+            });
+            s.library.tracks.push(track);
+            s.c.roots.push(temp.path().to_owned());
+            s.library.rebuild_collections();
+            s.select_scope(Scope::Albums, w, cx);
+            s
+        });
+        subject = Some(view.clone());
+        Root::new(view, w, cx)
+    });
+    let view = subject.unwrap();
+    cx.simulate_resize(size(px(1216.), px(780.)));
+    cx.update(|w, _| w.activate_window());
+    cx.run_until_parked();
+    let card = cx.debug_bounds("collection-0").unwrap();
+    let position = point(card.center().x, card.bottom() - px(20.));
+    let on_cover = point(card.center().x - px(19.), card.center().y - px(26.));
+    cx.simulate_mouse_move(on_cover, None, Default::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("collection-play-0").is_none());
+    cx.simulate_click(on_cover, Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Album(0));
+    cx.update(|w, cx| view.update(cx, |s, cx| s.select_scope(Scope::Artists, w, cx)));
+    cx.run_until_parked();
+    let artist = cx.debug_bounds("collection-0").unwrap();
+    let on_cover = point(artist.center().x + px(19.), artist.center().y - px(26.));
+    cx.simulate_mouse_move(on_cover, None, Default::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("collection-menu-0").is_none());
+    cx.simulate_click(on_cover, Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Artist(0));
+    assert!(view.read_with(cx, |s, _| s.library.picked.is_none()));
+    let folder = cx.debug_bounds("root-0").unwrap().center();
+    cx.simulate_click(folder, Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Artist(0));
+    assert_eq!(
+        view.read_with(cx, |s, _| s.library.picked),
+        Some(super::BrowseItem::Collection(Scope::Folder(0)))
+    );
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Folder(0));
+    // Keep device enumeration off the deterministic GPUI test scheduler.
+    view.update(cx, |s, cx| {
+        s.page = super::Page::General;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let one = cx.debug_bounds("open-lists-single").unwrap().center();
+    cx.simulate_mouse_move(one, None, Default::default());
+    cx.run_until_parked();
+    cx.simulate_click(one, Default::default());
+    cx.run_until_parked();
+    assert!(
+        view.read_with(cx, |s, _| s.c.single_click_open.lists),
+        "setting at {one:?}, failed to save: {}",
+        view.read_with(cx, |s, _| s.notice.is_some())
+    );
+    let actions = view.read_with(cx, |s, _| s.c.single_click_open);
+    assert!(actions.cards && !actions.tracks);
+    let two = cx.debug_bounds("open-cards-double").unwrap().center();
+    cx.simulate_mouse_move(two, None, Default::default());
+    cx.run_until_parked();
+    cx.simulate_click(two, Default::default());
+    cx.run_until_parked();
+    let actions = view.read_with(cx, |s, _| s.c.single_click_open);
+    assert!(!actions.cards && actions.lists && !actions.tracks);
+    cx.update(|w, cx| view.update(cx, |s, cx| s.select_scope(Scope::Albums, w, cx)));
+    cx.run_until_parked();
+    cx.simulate_click(position, Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Albums);
+    assert_eq!(
+        view.read_with(cx, |s, _| s.library.picked),
+        Some(super::BrowseItem::Collection(Scope::Album(0)))
+    );
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Album(0));
+    let folder = cx.debug_bounds("root-0").unwrap().center();
+    cx.simulate_click(folder, Default::default());
+    cx.run_until_parked();
+    assert_eq!(view.read_with(cx, |s, _| s.library.scope), Scope::Folder(0));
+}
+
+#[gpui_kit::test]
 fn library_navigation(cx: &mut TestAppContext) {
     let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
     let (db, config) = Store::open(temp.path().to_owned()).unwrap();
@@ -66,8 +175,13 @@ fn library_navigation(cx: &mut TestAppContext) {
         cx.run_until_parked();
         let top = cx.debug_bounds("back-to-top").unwrap();
         let locate = cx.debug_bounds("locate").unwrap();
-        assert!(rail.size.height > px(100.) && rail.bottom() < top.top());
-        assert!(top.bottom() < locate.top() && locate.bottom() <= px(height - 94.));
+        assert!(rail.size.height > px(100.));
+        assert!((rail.center().y - edge.center().y).abs() <= px(1.));
+        assert!(top.right() < locate.left() && locate.right() < rail.left());
+        assert!((top.center().y - locate.center().y).abs() <= px(1.));
+        assert!(locate.bottom() <= px(height - 94.));
+        let duration = cx.debug_bounds("song-duration-40").unwrap();
+        assert!(duration.right() < top.left());
         assert!(rail.right() < px(width) && (rail.size.width - px(26.)).abs() <= px(1.));
         let start = point(rail.center().x, rail.top() + px(2.));
         cx.simulate_mouse_down(start, left, Default::default());

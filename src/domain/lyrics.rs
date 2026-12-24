@@ -29,7 +29,7 @@ impl Default for PlayerStyle {
             gap: 9,
             x: 0,
             y: 0,
-            align: Align::Left,
+            align: Align::Center,
             translation: true,
             roman: false,
         }
@@ -59,7 +59,24 @@ impl Colors {
             .all(|v| v <= 0xffffff)
     }
 }
-pub const PRESETS: [(&str, [Colors; 2]); 4] = [
+pub const PRESETS: [(&str, [Colors; 2]); 5] = [
+    (
+        "朱砂",
+        [
+            Colors {
+                current: 0xd02d36,
+                next: 0x402e38,
+                stroke: 0xfffaf8,
+                shadow: 0xe4b9b8,
+            },
+            Colors {
+                current: 0xff8580,
+                next: 0xfff8f6,
+                stroke: 0x381722,
+                shadow: 0x180911,
+            },
+        ],
+    ),
     (
         "晨雾",
         [
@@ -135,6 +152,51 @@ pub struct Theme {
     pub name: String,
     pub colors: [Colors; 2],
 }
+impl Theme {
+    pub fn original(name: &str) -> Option<Self> {
+        PRESETS
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|&(key, colors)| Self {
+                name: key.into(),
+                colors,
+            })
+    }
+
+    pub fn caption(&self) -> &str {
+        PRESETS
+            .iter()
+            .find(|(key, _)| *key == self.name)
+            .map_or(self.name.as_str(), |&(key, _)| tr(key))
+    }
+
+    pub fn preset(&self) -> bool {
+        PRESETS.iter().any(|(key, _)| *key == self.name)
+    }
+
+    fn validate(&self) -> Result<()> {
+        let name = self.name.as_str();
+        ensure!(
+            !name.is_empty()
+                && name.trim() == name
+                && name.chars().count() <= 60
+                && !name.chars().any(char::is_control),
+            tr("请输入 1–60 个字符的配色名称")
+        );
+        ensure!(
+            self.preset()
+                || !PRESETS
+                    .iter()
+                    .any(|(key, _)| crate::i18n::is_label(key, name)),
+            tr("配色名称重复")
+        );
+        ensure!(
+            self.colors.iter().all(|c| c.valid()),
+            tr("颜色或调色参数无效")
+        );
+        Ok(())
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layout {
@@ -184,8 +246,8 @@ pub struct Desktop {
     pub locked: bool,
     pub remember: bool,
     pub offset: i32,
-    pub mode: u8,
-    pub fonts: [String; 2],
+    /// None links the desktop to the app. Some(0) follows the OS independently.
+    pub mode: Option<u8>,
     pub layouts: [Layout; 2],
     pub themes: Vec<Theme>,
     pub selected: Option<String>,
@@ -202,8 +264,7 @@ impl Default for Desktop {
             locked: false,
             remember: false,
             offset: 0,
-            mode: 0,
-            fonts: Default::default(),
+            mode: None,
             layouts: [Layout::new(false), Layout::new(true)],
             themes: vec![],
             selected: None,
@@ -211,42 +272,35 @@ impl Default for Desktop {
     }
 }
 impl Desktop {
-    pub fn hover_background(&self, hover: f32) -> u32 {
+    pub fn hover_background(&self, hover: f32, background: u32) -> u32 {
         let opacity = if self.locked {
             0.
         } else {
             (100 - self.transparency.min(100)) as f32 * 0.01 * hover.clamp(0., 1.)
         };
-        (self.background << 8) | (255. * opacity).round() as u32
+        (background << 8) | (255. * opacity).round() as u32
     }
 
     pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.themes.len() <= 120 + PRESETS.len() && self.custom_count() <= 120,
+            tr("最多可保存 120 项歌词配色")
+        );
         let mut seen = std::collections::HashSet::new();
+        for theme in &self.themes {
+            theme.validate()?;
+            ensure!(seen.insert(theme.name.to_lowercase()), tr("配色名称重复"));
+        }
         ensure!(
             self.offset.unsigned_abs() <= 10000
                 && self.background <= 0xffffff
                 && self.transparency <= 100
-                && self.mode <= 2
-                && self
-                    .fonts
-                    .iter()
-                    .all(|f| f.len() <= 160 && !f.chars().any(char::is_control))
+                && self.mode.is_none_or(|m| m <= 2)
                 && self.layouts.iter().all(|p| p.valid())
-                && self.themes.len() <= 120
                 && self
                     .selected
                     .as_deref()
-                    .is_none_or(|name| self.palettes().any(|(key, _)| key == name))
-                && self.themes.iter().all(|t| {
-                    let name = t.name.trim();
-                    !name.is_empty()
-                        && name == t.name
-                        && name.chars().count() <= 60
-                        && !name.chars().any(char::is_control)
-                        && !PRESETS.iter().any(|p| crate::i18n::is_label(p.0, name))
-                        && seen.insert(name.to_lowercase())
-                        && t.colors.iter().all(|c| c.valid())
-                }),
+                    .is_none_or(|name| self.palettes().any(|(key, _)| key == name)),
             tr("桌面歌词设置或配色名称无效")
         );
         Ok(())
@@ -257,13 +311,35 @@ impl Desktop {
     pub fn position(&self, position: u64) -> u64 {
         position.saturating_add_signed(i64::from(self.offset))
     }
-    // Preset names are stable keys. Translating them is a presentation detail.
-    fn palettes(&self) -> impl Iterator<Item = (&str, [Colors; 2])> {
+    // The four built-ins keep their stable keys and order. Only changed
+    // presets and user palettes occupy storage.
+    pub fn palettes(&self) -> impl Iterator<Item = (&str, [Colors; 2])> {
         PRESETS
             .iter()
-            .copied()
-            .chain(self.themes.iter().map(|t| (t.name.as_str(), t.colors)))
+            .map(|&(name, original)| {
+                let colors = self
+                    .themes
+                    .iter()
+                    .find(|t| t.name == name)
+                    .map_or(original, |t| t.colors);
+                (name, colors)
+            })
+            .chain(
+                self.themes
+                    .iter()
+                    .filter(|t| !t.preset())
+                    .map(|t| (t.name.as_str(), t.colors)),
+            )
     }
+
+    pub fn palette(&self, name: &str) -> Option<Theme> {
+        self.themes
+            .iter()
+            .find(|t| t.name == name)
+            .cloned()
+            .or_else(|| Theme::original(name))
+    }
+
     pub fn active_palette(&self) -> Option<usize> {
         let current = self.layouts.map(|l| l.colors);
         let mut first = None;
@@ -278,43 +354,229 @@ impl Desktop {
         }
         first
     }
-    pub fn choose_palette(&mut self, index: usize) {
-        let choice = self
-            .palettes()
-            .nth(index)
-            .map(|(key, colors)| (key.to_owned(), colors));
-        if let Some((name, colors)) = choice {
-            self.selected = Some(name);
-            for (layout, palette) in self.layouts.iter_mut().zip(colors) {
-                layout.colors = palette;
-            }
+
+    fn apply_palette(&mut self, theme: Theme) {
+        self.selected = Some(theme.name);
+        for (layout, colors) in self.layouts.iter_mut().zip(theme.colors) {
+            layout.colors = colors;
         }
     }
-    pub fn remove_theme(&mut self, index: usize) {
-        if index < self.themes.len() {
-            let removed = self.themes.remove(index);
-            if self.selected.as_ref() == Some(&removed.name) {
-                self.selected = None;
-            }
-        }
-    }
-    pub fn add_theme(&mut self, name: &str) -> Result<()> {
-        self.themes.push(Theme {
-            name: name.trim().into(),
-            colors: self.layouts.map(|l| l.colors),
-        });
-        if let Err(e) = self.validate() {
-            self.themes.pop();
-            return Err(e);
-        }
-        self.selected = Some(name.trim().into());
+
+    pub fn choose_palette(&mut self, name: &str) -> Result<()> {
+        let theme = self
+            .palette(name)
+            .ok_or_else(|| anyhow::anyhow!(tr("配色已不存在")))?;
+        self.apply_palette(theme);
         Ok(())
+    }
+
+    pub fn remove_theme(&mut self, name: &str) -> Result<()> {
+        ensure!(Theme::original(name).is_none(), tr("预设配色只能重置"));
+        let index = self
+            .themes
+            .iter()
+            .position(|t| t.name == name)
+            .ok_or_else(|| anyhow::anyhow!(tr("配色已不存在")))?;
+        self.themes.remove(index);
+        if self.selected.as_deref() == Some(name) {
+            self.selected = None;
+        }
+        Ok(())
+    }
+
+    pub fn save_theme(&mut self, previous: &str, theme: Theme) -> Result<()> {
+        theme.validate()?;
+        let preset = Theme::original(previous);
+        ensure!(
+            preset.is_none() || previous == theme.name,
+            tr("预设配色不能改名")
+        );
+        ensure!(
+            previous == theme.name || !theme.preset(),
+            tr("配色名称重复")
+        );
+        let index = self.themes.iter().position(|t| t.name == previous);
+        ensure!(
+            previous.is_empty() || preset.is_some() || index.is_some(),
+            tr("配色已不存在")
+        );
+        let key = theme.name.to_lowercase();
+        ensure!(
+            !self
+                .themes
+                .iter()
+                .any(|t| t.name != previous && t.name.to_lowercase() == key),
+            tr("配色名称重复")
+        );
+        if preset.as_ref() == Some(&theme) {
+            if let Some(index) = index {
+                self.themes.remove(index);
+            }
+        } else if let Some(index) = index {
+            self.themes[index] = theme.clone();
+        } else {
+            ensure!(
+                theme.preset() || self.custom_count() < 120,
+                tr("最多可保存 120 项歌词配色")
+            );
+            self.themes.push(theme.clone());
+        }
+        self.apply_palette(theme);
+        Ok(())
+    }
+
+    fn custom_count(&self) -> usize {
+        self.themes.iter().filter(|t| !t.preset()).count()
+    }
+
+    // Validate the complete import on a candidate. Never silently replace a
+    // locally modified preset or select the last item in a bulk import.
+    pub fn import_themes(&mut self, themes: &[Theme]) -> Result<()> {
+        let mut next = self.clone();
+        let active = self
+            .active_palette()
+            .and_then(|k| self.palettes().nth(k).map(|(name, _)| name));
+        let mut names = std::collections::HashSet::new();
+        for theme in themes {
+            theme.validate()?;
+            ensure!(names.insert(theme.name.to_lowercase()), tr("配色名称重复"));
+            if let Some(existing) = next.themes.iter().find(|t| t.name == theme.name) {
+                ensure!(existing == theme, tr("配色名称重复"));
+            } else if Theme::original(&theme.name).as_ref() != Some(theme) {
+                ensure!(
+                    next.themes.len() < 120 + PRESETS.len(),
+                    tr("最多可保存 120 项歌词配色")
+                );
+                next.themes.push(theme.clone());
+                if active == Some(theme.name.as_str()) {
+                    next.apply_palette(theme.clone());
+                }
+            }
+        }
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    pub fn reset_behavior(&mut self) {
+        let defaults = Self::default();
+        self.topmost = defaults.topmost;
+        self.hide_full = defaults.hide_full;
+        self.hide_paused = defaults.hide_paused;
+        self.progressive = defaults.progressive;
+        self.locked = defaults.locked;
+        self.remember = defaults.remember;
+    }
+
+    pub fn reset_background(&mut self) {
+        let defaults = Self::default();
+        self.background = defaults.background;
+        self.transparency = defaults.transparency;
+    }
+
+    pub fn reset_layout(&mut self, mode: usize) {
+        self.layouts[mode] = Layout {
+            colors: self.layouts[mode].colors,
+            ..Layout::new(mode == 1)
+        };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn add(d: &mut Desktop, name: &str) -> Result<()> {
+        d.save_theme(
+            "",
+            Theme {
+                name: name.into(),
+                colors: d.layouts.map(|l| l.colors),
+            },
+        )
+    }
+    #[test]
+    fn defaults_are_centered_and_the_red_lyrics_have_two_independent_layouts() -> Result<()> {
+        let mut d = Desktop::default();
+        assert_eq!(PlayerStyle::default().align, Align::Center);
+        assert_eq!(d.mode, None);
+        assert_eq!(d.layouts.map(|l| l.colors), PRESETS[0].1);
+        assert_eq!(PRESETS[0].0, "朱砂");
+        for layout in &d.layouts {
+            assert_eq!(layout.align, Align::Center);
+            let color = layout.colors.current;
+            assert!(color >> 16 > ((color >> 8) & 255) && color >> 16 > (color & 255));
+        }
+        d.mode = Some(3);
+        assert!(d.validate().is_err());
+        d.mode = Some(0);
+        d.choose_palette("浅滩")?;
+        d.background = 0x102030;
+        d.transparency = 70;
+        d.offset = -420;
+        d.topmost = false;
+        d.layouts[0].size = 47;
+        d.layouts[1].gap = 25;
+        let original = d.clone();
+        d.reset_behavior();
+        assert_eq!(
+            d,
+            Desktop {
+                topmost: true,
+                ..original.clone()
+            }
+        );
+        d.reset_background();
+        assert_eq!((d.background, d.transparency), (0x647ea8, 42));
+        assert_eq!(d.offset, -420);
+        assert_eq!(d.mode, Some(0));
+        assert_eq!(d.layouts, original.layouts);
+        d.reset_layout(0);
+        assert_eq!(d.layouts[0].size, 32);
+        assert_eq!(d.layouts[1], original.layouts[1]);
+        assert_eq!(
+            d.layouts.map(|l| l.colors),
+            original.layouts.map(|l| l.colors)
+        );
+        assert!(
+            !serde_json::to_value(&d)?
+                .as_object()
+                .unwrap()
+                .contains_key("fonts")
+        );
+        d.validate()
+    }
+
+    #[test]
+    fn presets_are_editable_and_custom_themes_can_be_renamed_without_losing_their_place()
+    -> Result<()> {
+        let mut d = Desktop::default();
+        let original = Theme::original("朱砂").unwrap();
+        let mut adjusted = original.clone();
+        adjusted.colors[1].next = 0x110022;
+        d.save_theme("朱砂", adjusted.clone())?;
+        assert_eq!(d.active_palette(), Some(0));
+        assert_eq!(d.palette("朱砂"), Some(adjusted.clone()));
+        assert!(d.remove_theme("朱砂").is_err());
+        add(&mut d, "Lake")?;
+        add(&mut d, "Summer")?;
+        adjusted.name = "Waves".into();
+        assert!(d.save_theme("朱砂", adjusted.clone()).is_err());
+        d.save_theme("Lake", adjusted.clone())?;
+        assert_eq!(d.active_palette(), Some(PRESETS.len()));
+        assert_eq!(d.selected.as_deref(), Some("Waves"));
+        let before = d.clone();
+        for name in ["summer", "朱砂", "vErMiLiOn", "朱色", "", "  Lake"] {
+            adjusted.name = name.into();
+            assert!(d.save_theme("Waves", adjusted.clone()).is_err(), "{name}");
+            assert_eq!(d, before);
+        }
+        d.save_theme("朱砂", original)?;
+        assert_eq!(d.active_palette(), Some(0));
+        assert!(d.themes.iter().all(|t| !t.preset()));
+        assert_eq!(d.layouts.map(|l| l.colors), PRESETS[0].1);
+        d.validate()
+    }
+
     #[test]
     fn hide_rules_are_independent_of_each_other_and_of_lock() {
         let mut d = Desktop::default();
@@ -335,18 +597,18 @@ mod tests {
     fn copied_presets_have_one_selected_row_even_after_reopening() -> Result<()> {
         let mut d = Desktop::default();
         assert_eq!(d.active_palette(), Some(0));
-        d.add_theme("Water")?;
-        d.add_theme("Ink")?;
+        add(&mut d, "Water")?;
+        add(&mut d, "Ink")?;
         let mut d: Desktop = serde_json::from_slice(&serde_json::to_vec(&d)?)?;
         assert_eq!(d.active_palette(), Some(PRESETS.len() + 1));
-        d.remove_theme(0);
+        d.remove_theme("Water")?;
         assert_eq!(d.active_palette(), Some(PRESETS.len()));
-        d.choose_palette(0);
+        d.choose_palette(PRESETS[0].0)?;
         assert_eq!(d.active_palette(), Some(0));
-        d.choose_palette(PRESETS.len());
-        d.remove_theme(0);
+        d.choose_palette("Ink")?;
+        d.remove_theme("Ink")?;
         assert_eq!(d.active_palette(), Some(0));
-        assert!(d.add_theme("morning MIST").is_err());
+        assert!(add(&mut d, "morning MIST").is_err());
         d.validate()
     }
 
@@ -354,11 +616,11 @@ mod tests {
     fn display_profiles_validate_both_modes_and_keep_deleted_colors() {
         let mut d = Desktop::default();
         d.layouts[1].colors.next = 0x112233;
-        d.add_theme("night").unwrap();
-        assert!(d.add_theme("Night").is_err());
-        assert!(d.add_theme("").is_err());
+        add(&mut d, "night").unwrap();
+        assert!(add(&mut d, "Night").is_err());
+        assert!(add(&mut d, "").is_err());
         assert_eq!(d.themes[0].colors[1].next, 0x112233);
-        d.remove_theme(0);
+        d.remove_theme("night").unwrap();
         assert_eq!(d.layouts[1].colors.next, 0x112233);
         d.layouts[0].opacity = 0;
         assert!(d.validate().is_err());
@@ -375,11 +637,11 @@ fn caption_background_follows_hover_and_never_blocks_when_locked() {
         transparency: 20,
         ..Desktop::default()
     };
-    assert_eq!(d.hover_background(0.), 0x42648600);
-    assert_eq!(d.hover_background(0.5), 0x42648666);
-    assert_eq!(d.hover_background(1.), 0x426486cc);
+    assert_eq!(d.hover_background(0., d.background), 0x42648600);
+    assert_eq!(d.hover_background(0.5, d.background), 0x42648666);
+    assert_eq!(d.hover_background(1., d.background), 0x426486cc);
     d.locked = true;
-    assert_eq!(d.hover_background(1.) & 255, 0);
+    assert_eq!(d.hover_background(1., d.background) & 255, 0);
     d.locked = false;
     d.transparency = 101;
     assert!(d.validate().is_err());

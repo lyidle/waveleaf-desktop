@@ -173,7 +173,9 @@ impl Center {
         })
         .detach();
         let red = self.i.red;
+        let ink = self.i.ink;
         w.open_alert_dialog(cx, move |dialog, _, _| {
+            let dialog = dialog.entrance(gpui_kit::component::dialog::DialogEntrance::Fade);
             let owner = owner.clone();
             let field = input.clone();
             let apply = apply.clone();
@@ -181,16 +183,21 @@ impl Center {
             let problem = error.borrow().clone();
             let description = col()
                 .gap(px(6.))
-                .child(row().gap(px(6.)).child(text("*", 14., red)).child(
-                    grow().child(
-                        TextField::path(&field, label, false).invalid(red, problem.is_some()),
-                    ),
-                ))
+                .child(
+                    row()
+                        .gap(px(6.))
+                        .child(text("*", 14., red))
+                        .child(text(tr("名称"), 14., ink))
+                        .child(grow().child(
+                            TextField::path(&field, label, false).invalid(red, problem.is_some()),
+                        )),
+                )
                 .children(
                     problem.map(|s| text(s, 12., red).debug_selector(|| "name-error".into())),
                 );
             dialog
                 .confirm()
+                .centered()
                 .title(title)
                 .description(description)
                 .ok_text(ok)

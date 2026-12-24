@@ -281,47 +281,58 @@ impl Center {
                 }
                 .unwrap_or_default();
                 let value = totals.metric(by_time);
+                let item = match id {
+                    Subject::Song(k) => BrowseItem::RankedTrack(k),
+                    Subject::Album(k) => BrowseItem::Collection(Scope::Album(k)),
+                    Subject::Artist(k) => BrowseItem::Collection(Scope::Artist(k)),
+                };
                 chart = chart.child(
-                    clickable(format!("rank-{n}-{pos}"), i.card, i.bg)
-                        .gap(px(12.))
-                        .h(px(38.))
-                        .px(px(8.))
-                        .child(title(format!("{:02}", pos + 1), 13., i.accent))
-                        .child(text(label, 14., i.ink).flex_1().min_w_0().truncate())
-                        .child(
-                            div()
-                                .w(relative(0.32))
-                                .h(px(6.))
-                                .rounded_full()
-                                .bg(rgb(i.bg))
-                                .child(
-                                    div()
-                                        .h_full()
-                                        .w(relative(value as f32 / best as f32))
-                                        .rounded_full()
-                                        .bg(rgb(colors.at([0, 1, 3][n]))),
-                                ),
+                    clickable(
+                        format!("rank-{n}-{pos}"),
+                        if self.library.picked == Some(item) {
+                            i.tint
+                        } else {
+                            i.card
+                        },
+                        i.bg,
+                    )
+                    .gap(px(12.))
+                    .h(px(38.))
+                    .px(px(8.))
+                    .child(title(format!("{:02}", pos + 1), 13., i.accent))
+                    .child(text(label, 14., i.ink).flex_1().min_w_0().truncate())
+                    .child(
+                        div()
+                            .w(relative(0.32))
+                            .h(px(6.))
+                            .rounded_full()
+                            .bg(rgb(i.bg))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(value as f32 / best as f32))
+                                    .rounded_full()
+                                    .bg(rgb(colors.at([0, 1, 3][n]))),
+                            ),
+                    )
+                    .child(
+                        text(
+                            if by_time {
+                                time_span(value)
+                            } else {
+                                value.to_string()
+                            },
+                            14.,
+                            i.sub,
                         )
-                        .child(
-                            text(
-                                if by_time {
-                                    time_span(value)
-                                } else {
-                                    value.to_string()
-                                },
-                                14.,
-                                i.sub,
-                            )
-                            .min_w(px(64.))
-                            .flex_shrink_0()
-                            .text_right()
-                            .truncate(),
-                        )
-                        .on_click(cx.listener(move |s, _, w, cx| match id {
-                            Subject::Song(k) => s.play_indices(&[k], false, cx),
-                            Subject::Album(k) => s.select_scope(Scope::Album(k), w, cx),
-                            Subject::Artist(k) => s.select_scope(Scope::Artist(k), w, cx),
-                        })),
+                        .min_w(px(64.))
+                        .flex_shrink_0()
+                        .text_right()
+                        .truncate(),
+                    )
+                    .on_click(
+                        cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx)),
+                    ),
                 );
             }
             content = content.child(chart);

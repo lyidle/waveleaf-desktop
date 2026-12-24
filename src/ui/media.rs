@@ -12,12 +12,20 @@ mod native;
 #[path = "media/macos.rs"]
 mod native;
 
+#[cfg(target_os = "linux")]
+#[path = "media/linux/mod.rs"]
+mod native;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Command {
     Play,
     Pause,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     Toggle,
+    #[cfg(target_os = "linux")]
+    Volume(u8),
+    #[cfg(target_os = "linux")]
+    Stop,
     Previous,
     Next,
     Seek(u64),
@@ -31,7 +39,16 @@ impl Command {
         match self {
             Self::Play if !s.transport.playing() => s.toggle_play(cx),
             Self::Pause if s.transport.playing() => s.toggle_play(cx),
-            #[cfg(target_os = "macos")]
+            #[cfg(target_os = "linux")]
+            Self::Volume(volume) => s.change_volume(volume, cx),
+            #[cfg(target_os = "linux")]
+            Self::Stop => {
+                if s.transport.playing() {
+                    s.toggle_play(cx);
+                }
+                s.seek(0, cx);
+            }
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             Self::Toggle => s.toggle_play(cx),
             Self::Previous | Self::Next => s.skip(self == Self::Previous, false, cx),
             Self::Seek(ms) => s.seek(ms, cx),
@@ -80,6 +97,8 @@ impl Active {
                 }
             }));
         }
+        #[cfg(target_os = "linux")]
+        self.session.volume(s.volume())?;
         let state = Playback {
             request: s.transport.request,
             playing: s.transport.playing(),

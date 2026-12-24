@@ -4,6 +4,45 @@
 
 以下命令在含有 [Cargo.toml](../Cargo.toml) 的项目根目录运行。按需要选择相应章节。开发启动、界面验收、打包分别有独立入口。
 
+## 开发菜单与隔离验收
+
+在仓库根目录执行 `.\scripts\dev.ps1` 或 `node scripts/dev.mjs`。菜单使用 Node.js 20 及以上，Windows 交互启动和打包建议使用 PowerShell 7.4 及以上。用 ↑ ↓ 或行首快捷键定位，按 Enter 执行，P 预览，Q 或 Esc 退出。没有交互终端时只列命令。
+
+```powershell
+.\scripts\dev.ps1 -List
+.\scripts\dev.ps1 -Action dev
+.\scripts\dev.ps1 windows-qa -Plan
+node scripts/dev.mjs linux-qa --plan
+node scripts/dev/test.mjs
+```
+
+| 命令 | 数据与行为 |
+| --- | --- |
+| `dev` | 增量编译，使用 `WAVELEAF_DATA` 或 `local/dev-data/`。 |
+| `sandbox` | 单独启动，固定使用 `local/sandbox/`，保留复现现场。 |
+| `-Music <目录>` | 在 PowerShell 开发入口追加自己的音频目录，例如 `.\scripts\dev.ps1 -Music D:\Audio`。界面验收默认生成三份静音 PCM 数据和定时文本。 |
+| `check` | 检查资源和地图，运行格式检查、工作区测试与 Clippy。 |
+| `windows-qa` | 每轮新建 `target/qa/check-…/`。使用 qa 功能编译，检查安装向导和主界面，保留 PNG 截图。 |
+| `linux-build` | 在 Linux 上用本机架构生成 DEB 和便携包。 |
+| `linux-qa` | 在 Linux 上比较两个包的可执行文件，再启动独立的 X11 会话，检查菜单文件、窗口操作，保存截图和进程采样。 |
+| `linux-verify` / `linux-sign` | 用公开指纹校验发布文件，或用发布者的本地私钥签名并复验。 |
+| `source` / `verify` | 单独归档到 `target/source/`，或检查 `dist/` 中完整的 Windows 和 macOS 包。 |
+| `harmony` | 使用鸿蒙电脑工具链构建未签名 HAP。 |
+
+命令行直接执行 `node scripts/dev.mjs <命令>`，追加 `--plan` 只显示执行步骤。终端交互、任务定义和平台验收分别维护在 [scripts/dev/](../scripts/dev/)。仅本机使用的配置写在忽略的 `local/dev.json`，同名设置优先于环境变量。可选项为 `APP_SIGNING_HOME`、`LINUX_ARCH`、`LINUX_DIST` 和 `WAVELEAF_TEST_MUSIC`。签名目录使用绝对路径。本机配置不写密码。
+
+Linux 界面检查另需 Xvfb、xauth、Openbox、dbus-run-session、xdotool、xprop、ImageMagick、Vulkan 驱动与中文字体。用 `linux-build` 生成的包可直接验收，也可将 `LINUX_DIST` 指到本次的包目录。窗口测试在虚拟显示器内发送输入。WSLg、托盘和系统媒体会话需要单独验证。
+
+## Linux 签名与校验
+
+校验入口使用仓库中的[发布公钥](../scripts/signing/linux.asc)和[固定指纹](../scripts/signing/linux.fingerprint)。保留文件名、相对路径、同名 `.asc` 签名及产品的 `SHA256SUMS.txt` 清单。 发布指纹为 `E15B 1CFE 5B1D 15F9 8772 8D66 6F1F F164 8B69 6B36`。
+
+```sh
+node scripts/package/sign-linux.mjs verify amd64 dist
+```
+
+需要 Node.js、GnuPG 和 gpgv。架构参数选择 `amd64` 或 `arm64`，最后一个参数可以指向单独的 Linux 交付目录。验证时依次检查文件、清单和签名。只校验无需私钥。发布者将 `verify` 换成 `sign`，在受信任环境读取本机密钥环。发布密钥默认位于本项目的 `local/signing/linux/`。CI 可用 `APP_SIGNING_HOME` 指定包含 `linux/` 的签名根目录。
+
 ## 开发环境
 
 | 环境 | 准备项 |
@@ -19,11 +58,11 @@
 修改源码后退出已打开的开发实例，再运行 [dev.ps1](../scripts/dev.ps1)。第一条命令只预览操作和数据目录。
 
 ```powershell
-pwsh -NoProfile -File scripts/dev.ps1 -WhatIf
-pwsh -NoProfile -File scripts/dev.ps1
+pwsh -NoProfile -File scripts/dev.ps1 -Build -WhatIf
+pwsh -NoProfile -File scripts/dev.ps1 -Action dev
 ```
 
-脚本默认增量编译当前源码，成功后启动 Cargo 本次返回的程序。普通重启保留开发数据。在 PowerShell 中使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译，直接打开默认 `target/debug/` 下的程序。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
+菜单中选择 `dev` 会增量编译当前源码，成功后启动 Cargo 本次返回的程序。普通重启保留开发数据。在 PowerShell 中使用 `.\scripts\dev.ps1 -Build:$false` 可跳过编译，直接打开默认 `target/debug/` 下的程序。只编译可执行 `cargo build --locked --bin waveleaf --target-dir target`。
 
 脚本默认把数据放在 `local/dev-data/`。需要隔离验收时，可在单独的 PowerShell 会话中设置 `WAVELEAF_DATA` 为未使用的绝对路径。下例假设已在 `target/demo-music/` 准备好有权使用的演示音频。`-Music` 会把该文件夹加入这份配置并保存。
 
@@ -39,7 +78,7 @@ pwsh -NoProfile -File scripts/dev.ps1 -Music ./target/demo-music
 ```powershell
 node sourcemap/map.mjs check
 node scripts/check/locales.mjs
-node scripts/package/font.mjs
+node scripts/check/plugins.mjs
 node scripts/package/verify-native.mjs
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -47,14 +86,14 @@ cargo test --locked --all-features
 ```
 
 - [源码地图检查](../sourcemap/map.mjs)核对入口、路径和 [INDEX.md](../sourcemap/INDEX.md)。改动入口或移动文件后，运行 `node sourcemap/map.mjs update` 并复查生成差异。
-- [语言检查](../scripts/check/locales.mjs)核对 TSV 词条、占位符、源代码引用和内嵌字体字形。
-- [字体验证](../scripts/package/font.mjs)离线还原霞鹜文楷 Regular 1.530 并核对完整 SHA-256。仅当传入原版 TTF 路径时才重建压缩文件。
+- [语言检查](../scripts/check/locales.mjs)核对 TSV 词条、占位符和源代码引用。
+- [插件检查](../scripts/check/plugins.mjs)核对目录格式、标识和浅深两套歌词配色。
 - [原生依赖检查](../scripts/package/verify-native.mjs)无参数时检查五个发布目标的锁定依赖树。逐包的二进制检查由打包和复验流程调用。
 - 若锁文件、特性或依赖许可改变，先用 `node scripts/package/notices.mjs --list` 核对缺项。确认后用 `node scripts/package/notices.mjs` 重新生成 `assets/THIRD-PARTY.txt.br`，再构建。`--print` 可查看已打包的文本。
 
 ### 资源与局部刷新
 
-- [字体打包](../scripts/lib/font-pack.mjs)将字形数据分组后压缩成 [LXGWWenKai-Regular.packed.br](../assets/LXGWWenKai-Regular.packed.br)。[启动时还原](../src/ui/font/glyphs.rs)直接写入最终字体缓冲区，保留整套字形。更换版本时需同时核对表偏移、尺寸、摘要与字体许可。
+- [界面字体](../src/ui/font.rs)来自操作系统。Windows 使用 Microsoft YaHei UI，macOS 使用苹方，Linux 优先使用 Noto Sans CJK SC。应用和安装向导共用字体设置。
 - [曲库扫描](../src/storage/library.rs)在缓存全部命中时复用已有索引。重扫仍会检查外置歌词和封面。可用 `cargo test --locked --features qa warm_scan_keeps` 运行 5,000 首合成样本的回归测试。
 - [播放区域](../src/ui/regions.rs)分开刷新进度、歌词和曲库。用 `cargo test --locked --features qa position_refreshes_only` 检查进度更新与歌词换行是否触发多余的列表渲染。
 
@@ -68,7 +107,7 @@ pwsh -NoProfile -File scripts/check/smoke.ps1 -Music ./target/demo-music
 
 [smoke.ps1](../scripts/check/smoke.ps1) 默认覆盖简体中文、英语和日语。可加 `-Locale zh-CN` 缩小范围，或加 `-FullLibrary` 逐首检查解码与跳转，包括 50% 和 95% 位置。完整检查的样本需同时包含 FLAC 和 MP3。脚本使用隔离配置和应用内静音。每次运行新建 `target/qa/smoke-<编号>/` 及语言子目录，逐张核对输出。实测曲目详情会显示文件路径和输出设备，只发布人工核对过的演示图。
 
-统计页截图使用为临时曲库生成的多日听歌记录，便于核对筛选结果与小时分布。截图流程还检查快速反向切换主题、曲目多选、艺术家和专辑排序、队列、播放设备浮层、统计、歌词排版和日志。Windows 以隐藏窗口验证歌词置顶与锁定穿透。局部快捷键可在虚拟窗口内测试。全局注册、跨应用触发和全屏切换需在对应系统的独立桌面会话中检查，截图流程不会占用系统快捷键。
+统计页截图使用为临时曲库生成的多日听歌记录，便于核对筛选结果与小时分布。截图流程还检查快速反向切换主题、曲目多选、艺术家和专辑排序、队列、播放设备浮层、统计、歌词排版和日志。Windows 以隐藏窗口检查歌词初次显示、悬停、锁定和解锁时的边角透明度、置顶及穿透，区分文字拖动区与播放按钮的命中结果，并验证拖出屏幕边缘后保留的控制区域。长列表包含多个首字母分段时，还会核对索引和定位按钮的位置。流程最后从托盘退出并检查主窗口保持隐藏。局部快捷键可在虚拟窗口内测试。全局注册、跨应用触发和全屏切换需在对应系统的独立桌面会话中检查，截图流程不会占用系统快捷键。
 
 Windows 可在独立会话中验证系统媒体卡片和标题栏。将 `WAVELEAF_TEST_MUSIC` 设为隔离测试目录的绝对路径，放入两首超过 10 MB 且可播放 30 秒以上的 WAV 样本，再运行 `cargo run --locked --features qa --bin waveleaf -- --snapshots --check-session`。检查会用零音量发布临时播放会话，按随机曲名匹配本次运行的实例，从系统读回曲名、艺术家、专辑和封面，测试暂停、定位、恢复和切歌。常规页和展开页还会在进度刷新后检查三个标题栏按钮的命中区域。
 
@@ -127,7 +166,7 @@ pwsh -NoProfile -File scripts/package/bundle-source.ps1 -SourceOnly
 pwsh -NoProfile -File scripts/package/verify-release.ps1 -SourceOnly
 ```
 
-[bundle-source.ps1](../scripts/package/bundle-source.ps1) 按 [release.ps1](../scripts/lib/release.ps1) 允许的路径收集项目文件，顶层目录为 `waveleaf/`。源码包包含 README、协作规则、GPL-3.0-only 许可、源码地图、文档与插图、源码、构建脚本、语言表、锁文件和内嵌资源。选择依据是当前工作树与路径规则，未跟踪文件也可能入包。
+[bundle-source.ps1](../scripts/package/bundle-source.ps1) 按 [release.ps1](../scripts/lib/release.ps1) 允许的路径收集项目文件，顶层目录为 `waveleaf-desktop/`。源码包包含 README、协作规则、GPL-3.0-only 许可、源码地图、文档与插图、源码、构建脚本、语言表、锁文件和内嵌资源。选择依据是当前工作树与路径规则，未跟踪文件也可能入包。
 
 **复验完整发行包**时，保留对应构建的 `target/`。如果五个目标都已就绪，只需更新源码包和清单，可先运行 `pwsh -NoProfile -File scripts/package/bundle-source.ps1`。常规复验运行以下命令即可。
 
@@ -150,3 +189,56 @@ Windows 打包后，运行 `cargo test --locked --features packed-setup --bin wa
 | Mac 实机 | Apple 芯片与 Intel 分别验证应用启动、系统权限、窗口与 Metal 渲染、曲库拖入、Core Audio 播放与设备切换、控制中心的曲目信息和按键、Finder 替身图标、同步歌词、安装和卸载。按授权另测登录项与数据位置变更 |
 
 交叉构建与静态检查无法确认真实设备上的音频、图形、系统授权和登录行为。验收记录应分别写明主机、目标架构、实际运行的步骤与待验证项。
+
+## Linux
+
+听澜使用 Rust 和 GPUI，支持 X11 和 Wayland 后端。程序和打包脚本使用同一套桌面代码。打包在目标架构的 glibc 系统上执行，生成 `.deb` 和便携 `.tar.xz`。支持的构建目标为 x86_64、aarch64。使用相同架构且能满足包依赖的发行版验证。Windows 和 macOS 的 PowerShell 打包入口单独维护。
+
+开发环境需要当前稳定版 Rust、Node.js、系统编译工具、桌面协议和图形开发库。Debian 环境可按下列清单准备。运行时请安装可用的 Vulkan 驱动、中文字体及桌面文件选择器。插件目录在线刷新使用系统的 `/usr/bin/curl`，离线浏览和本地导入无需联网。
+
+```sh
+sudo apt-get install build-essential pkg-config cmake ninja-build libclang-dev \
+  libfontconfig1-dev libfreetype-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+  libx11-dev libwayland-dev libxrandr-dev libxi-dev libxcursor-dev libxext-dev \
+  libxinerama-dev libxrender-dev libxfixes-dev libudev-dev libvulkan-dev libgtk-3-dev \
+  libdbus-1-dev libssl-dev libsqlite3-dev libegl-dev libxdo-dev libgl1-mesa-dev \
+  libasound2-dev libpulse-dev dpkg-dev xz-utils desktop-file-utils xdg-utils \
+  nodejs curl fonts-noto-cjk
+cargo test --locked --workspace --all-features
+node scripts/package/linux.mjs
+```
+
+[打包脚本](../scripts/package/linux.mjs)会解析动态库依赖并验证输出。安装版由系统包管理器维护，默认数据目录为 `$XDG_DATA_HOME/waveleaf`。便携版要连同 `data/portable.flag` 解压至可写目录。
+
+验收时分别检查主窗口最小化、最大化、还原、边缘缩放和托盘。托盘依赖桌面环境提供 StatusNotifierItem 支持。还需检查 MPRIS、音频输出、桌面歌词置顶与鼠标穿透。全局热键和窗口定位需分别在 X11 与实际 Wayland 合成器验证。不要从 X11 的结果推断 Wayland 权限。
+
+## 鸿蒙电脑
+
+[ArkUI 页面](../harmony/entry/src/main/ets/pages/Index.ets)调用独立的 [Rust 核心](../harmony/core/src/lib.rs)。入口包含系统文件选择、音频播放、队列、封面和歌词。系统能力不足时显示文件名，后台播放还取决于设备授权。与桌面共享[插件清单](../plugins/catalog.tsv)及[校验代码](../src/domain/plugins/registry.rs)。GPUI 窗口与桌面系统集成不进入该 HAP。
+
+准备 HarmonyOS SDK 5.1.0（API 18）、DevEco 构建工具、JDK 17、Node.js 和 Rust。配置 `DEVECO_SDK_HOME`，将 `ohpm`、`hvigorw` 加入 PATH。从仓库根目录执行以下命令。
+
+```sh
+rustup target add aarch64-unknown-linux-ohos
+cargo test --locked --manifest-path harmony/core/Cargo.toml
+export OHOS_NDK_HOME="$DEVECO_SDK_HOME/default/openharmony/native"
+bash harmony/build.sh
+```
+
+[脚本](../harmony/build.sh)将 arm64 静态库和插件目录交给 Hvigor。产物位于 `harmony/entry/build/default/outputs/default/`。配置个人签名前为未签名 HAP。请在 DevEco 中选择自己的调试或发布签名，证书和本机配置留在仓库外。
+
+## 签名备份与恢复
+
+当前项目的签名材料放在 `local/signing/`，不随 Git、源码包和应用分发。备份工具使用 Windows 当前账户保护本地口令，依赖 PowerShell 7.4+ 和 Git for Windows 自带的 GnuPG。请在可信工作副本和私密终端操作。不要对项目执行会删除忽略文件的清理命令。
+
+| 操作 | 在项目根目录运行 |
+| --- | --- |
+| 查看本地目录并初始化访问权限 | `pwsh -NoProfile -File scripts/signing/backup.ps1 -Init` |
+| 首次备份已有签名材料 | `pwsh -NoProfile -File scripts/signing/backup.ps1 -Create` |
+| 检查备份与当前签名身份 | `pwsh -NoProfile -File scripts/signing/backup.ps1 -Check` |
+| 本人查看恢复码 | `pwsh -NoProfile -File scripts/signing/backup.ps1 -ShowRecoveryCode` |
+| 从离线备份恢复 | `pwsh -NoProfile -File scripts/signing/backup.ps1 -Restore` |
+
+1. 先执行检查，将 `local/signing/backup/waveleaf-desktop-recovery.zip.gpg` 复制到其他存储介质。每个项目有独立恢复码。关闭录屏和终端转录后，使用查看命令并手动输入 `SHOW`，将恢复码存入独立的密码管理器。不要把码贴到命令参数、聊天、日志或工单中。
+2. 在新机器的可信项目中先运行 `-Init`，把加密包按原文件名放回 `local/signing/backup/`。运行 `-Restore`，按提示输入恢复码，再执行 `-Check` 和发布包验签。已有签名目录不会被覆盖。
+3. 私钥、口令与恢复码遗失可能导致无法发布更新。仅复制受当前 Windows 用户保护的 `.dpapi` 文件无法在另一账户恢复。请定期验证离线副本。

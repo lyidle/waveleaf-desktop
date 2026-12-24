@@ -15,11 +15,11 @@ use std::{
 
 type Moves = HashMap<PathBuf, PathBuf>;
 
-// A new profile can start with only a few explicit choices. Unset keys use
-// application defaults. Reject every unknown key and malformed value.
+// Each saved profile must contain the same set of keys as the writer.
 macro_rules! options {
     ($apply:ident) => {
         $apply!(
+            plugins,
             index_mode,
             chart_mono,
             player_style,
@@ -30,6 +30,8 @@ macro_rules! options {
             login,
             login_owner,
             minimize_to_tray,
+            single_click_open,
+            motion_mode,
             output,
             mode,
             colors,
@@ -72,17 +74,17 @@ fn read_options(db: &Connection, c: &mut Config) -> Result<()> {
     while let Some(row) = r.next()? {
         keys.insert(row.get(0)?, row.get(1)?);
     }
+    // Scanning may create the index before the very first settings save.
     if keys.is_empty() {
         return Ok(());
-    } // A scan can precede the first settings commit.
+    }
+    let mut take = |key: &str| keys.remove(key).context(Message::new("音乐库配置无效"));
     macro_rules! read_keys {
-        ($($k:ident),*)=>{$(if let Some(value)=keys.remove(stringify!($k)){c.$k=serde_json::from_str(&value)?})*}
+        ($($k:ident),*) => {$(c.$k = serde_json::from_str(&take(stringify!($k))?)?;)*}
     }
     options!(read_keys);
     let eq = std::sync::Arc::make_mut(&mut c.eq);
-    if let Some(data) = keys.remove("eq_session") {
-        eq.session = serde_json::from_str(&data)?;
-    }
+    eq.session = serde_json::from_str(&take("eq_session")?)?;
     ensure!(keys.is_empty());
     Ok(())
 }

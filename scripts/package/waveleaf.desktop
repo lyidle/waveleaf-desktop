@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WaveLeaf
+Name[zh_CN]=听澜
+Comment=Local music library and audio player
+Exec=waveleaf
+TryExec=waveleaf
+Icon=waveleaf
+Terminal=false
+StartupWMClass=waveleaf
+Categories=AudioVideo;Audio;Player;

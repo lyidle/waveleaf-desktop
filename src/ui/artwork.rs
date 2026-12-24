@@ -91,7 +91,7 @@ impl Artwork {
     }
     // Encode the existing BGRA thumbnail for the OS. If the player is hidden
     // and no view requested the image, reuse the background cover reader.
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pub(super) fn media_image(
         &self,
         index: usize,

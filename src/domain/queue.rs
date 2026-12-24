@@ -40,11 +40,14 @@ impl Queue {
     fn reorder(&mut self, index: usize, shuffle: bool) {
         self.order = (0..self.tracks.len()).collect();
         self.cursor = index;
-        if shuffle && !self.order.is_empty() {
+        if shuffle && !self.is_empty() {
             self.order.swap(0, index);
             fastrand::shuffle(&mut self.order[1..]);
             self.cursor = 0;
         }
+    }
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
     }
     pub fn len(&self) -> usize {
         self.order.len()

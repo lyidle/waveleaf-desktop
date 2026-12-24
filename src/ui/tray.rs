@@ -1,6 +1,6 @@
 //! One native notification icon per process. All window work stays on GPUI's
 //! foreground executor, including callbacks from the OS's nested menu loop.
-use super::lifecycle::{Action, menu, name};
+use super::lifecycle::{Action, MenuState, menu, name};
 use gpui_kit::{App, Global, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::Arc;
@@ -13,12 +13,13 @@ pub(super) mod badge;
 mod flyout;
 #[cfg(all(feature = "qa", debug_assertions))]
 pub(in crate::ui) use flyout::capture;
+pub(in crate::ui) use flyout::prompt_display;
 
 struct Tray {
-    playback: std::cell::Cell<(bool, bool, bool)>,
+    state: std::cell::Cell<MenuState>,
     icon: TrayIcon,
     send: async_channel::Sender<Action>,
-    buttons: Vec<(Action, IconMenuItem)>,
+    buttons: Vec<IconMenuItem>,
 }
 impl Global for Tray {}
 
@@ -55,7 +56,7 @@ fn tray_and_menu_have_bundled_images() {
         let bytes = super::style::Icons.load(&asset).unwrap();
         assert!(bytes.is_some_and(|b| !b.is_empty()), "{asset}");
     };
-    for (_, label, path) in menu().into_iter().flatten() {
+    for (_, label, path) in menu(MenuState::default()).into_iter().flatten() {
         assert!(!label.trim().is_empty());
         has_icon(path);
     }
@@ -66,11 +67,11 @@ fn tray_and_menu_have_bundled_images() {
 fn native_menu(
     cx: &App,
     send: async_channel::Sender<Action>,
-) -> anyhow::Result<(Menu, Vec<(Action, IconMenuItem)>)> {
+) -> anyhow::Result<(Menu, Vec<IconMenuItem>)> {
     let mut buttons = Vec::new();
     let popup = Menu::new();
     let mut commands = Vec::new();
-    for item in menu() {
+    for item in menu(MenuState::default()) {
         if let Some((action, label, path)) = item {
             let icon = glyph(cx, path);
             #[cfg(windows)]
@@ -83,7 +84,7 @@ fn native_menu(
             };
             commands.push((button.id().clone(), action));
             popup.append(&button)?;
-            buttons.push((action, button));
+            buttons.push(button);
         } else {
             popup.append(&PredefinedMenuItem::separator())?;
         }
@@ -122,7 +123,7 @@ pub(super) fn install(cx: &mut App, dispatch: impl Fn(Action, &mut App) + 'stati
         }
     };
     cx.set_global(Tray {
-        playback: std::cell::Cell::default(),
+        state: std::cell::Cell::default(),
         icon,
         send: send.clone(),
         buttons,
@@ -144,33 +145,26 @@ pub(super) fn install(cx: &mut App, dispatch: impl Fn(Action, &mut App) + 'stati
 
 pub(super) fn translate(cx: &App) {
     if let Some(tray) = cx.try_global::<Tray>() {
-        for ((_, button), (_, label, _)) in tray.buttons.iter().zip(menu().into_iter().flatten()) {
-            button.set_text(label);
-        }
+        sync(tray.state.get(), cx);
         let _ = tray.icon.set_tooltip(Some(name()));
     }
 }
 
-pub(super) fn playback(playing: bool, muted: bool, has_track: bool, cx: &App) {
-    use crate::i18n::tr;
+pub(super) fn sync(state: MenuState, cx: &App) {
     let Some(tray) = cx.try_global::<Tray>() else {
         return;
     };
-    tray.playback.set((playing, muted, has_track));
-    for (action, item) in &tray.buttons {
-        let (title, path) = match action {
-            Action::Play if playing => (tr("暂停"), "pause"),
-            Action::Play => (tr("播放"), "play"),
-            Action::Mute if muted => (tr("取消静音"), "volume-2"),
-            Action::Mute => (tr("静音"), "volume-x"),
-            Action::Previous | Action::Next => {
-                item.set_enabled(has_track);
-                continue;
-            }
-            _ => continue,
-        };
+    tray.state.set(state);
+    for (item, (action, title, path)) in tray.buttons.iter().zip(menu(state).into_iter().flatten())
+    {
+        if matches!(action, Action::Previous | Action::Next) {
+            item.set_enabled(state.has_track);
+        }
         if item.text() != title {
             item.set_text(title);
+            if !matches!(action, Action::Play | Action::Mute) {
+                continue;
+            }
             #[cfg(windows)]
             item.set_icon(glyph(cx, path));
             #[cfg(target_os = "macos")]

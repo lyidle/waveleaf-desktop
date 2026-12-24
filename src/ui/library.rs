@@ -28,7 +28,16 @@ pub(super) enum Scope {
     Album(usize),
     Playlist(usize),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BrowseItem {
+    Track(usize),
+    Collection(Scope),
+    Queue(usize, usize),
+    RankedTrack(usize),
+}
+
 pub(super) struct Library {
+    pub picked: Option<BrowseItem>,
     pub flip: flip::Flip<usize>,
     pub report: browser::statistics::Report,
     pub artists: Vec<Group>,
@@ -90,6 +99,7 @@ impl Library {
         )
         .detach();
         Self {
+            picked: None,
             flip: Default::default(),
             report: Default::default(),
             artists: vec![],
@@ -188,6 +198,7 @@ impl Library {
     }
     pub fn filter(&mut self, c: &Config, reset: bool) {
         self.flip.clear();
+        self.picked = None;
         if reset {
             self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
         }
@@ -465,6 +476,62 @@ impl Center {
             },
         );
     }
+    pub(super) fn click_item(
+        &mut self,
+        item: BrowseItem,
+        e: &ClickEvent,
+        w: &mut Window,
+        cx: &mut Cx,
+    ) {
+        self.focus.focus(w, cx);
+        let actions = self.c.single_click_open;
+        let single = match item {
+            BrowseItem::Collection(Scope::Artist(_) | Scope::Album(_)) => actions.cards,
+            BrowseItem::Collection(_) => actions.lists,
+            BrowseItem::Track(_) | BrowseItem::RankedTrack(_) | BrowseItem::Queue(..) => {
+                actions.tracks
+            }
+        };
+        if e.is_keyboard()
+            || single && e.click_count() == 1
+            || !single && e.click_count() == 2 && self.library.picked == Some(item)
+        {
+            self.open_item(item, w, cx);
+        } else if !single {
+            self.library.picked = Some(item);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn open_item(&mut self, item: BrowseItem, w: &mut Window, cx: &mut Cx) {
+        self.library.picked = None;
+        match item {
+            BrowseItem::Collection(scope) => self.select_scope(scope, w, cx),
+            BrowseItem::Track(index) => {
+                if self.transport.current == Some(index) && !self.transport.idle() {
+                    self.toggle_play(cx);
+                } else {
+                    self.play_in_view(index, cx);
+                }
+            }
+            BrowseItem::RankedTrack(index) => self.play_indices(&[index], false, cx),
+            BrowseItem::Queue(n, index) => {
+                if self.bar.queue_open()
+                    && self
+                        .transport
+                        .queue
+                        .at(n)
+                        .and_then(|path| self.library.positions.get(path))
+                        == Some(&index)
+                {
+                    self.transport.queue.select(n);
+                    self.start_track(index, 0, false, true, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     pub(super) fn select_scope(&mut self, scope: Scope, w: &mut Window, cx: &mut Cx) {
         self.show_page(Page::Library, w, cx);
         let lib = &mut self.library;

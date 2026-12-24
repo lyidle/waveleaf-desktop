@@ -1,6 +1,6 @@
 //! A taskbar or menu bar flyout is a transient, themed GPUI panel. It must work when the
 //! main window is hidden. Never borrow an app entity from the shell callback.
-use super::{Action, Tray, menu};
+use super::{Action, MenuState, Tray, menu};
 use crate::ui::popup::{self, Item};
 use async_channel::Sender;
 use gpui_kit::{
@@ -14,20 +14,17 @@ use windows_sys::Win32::{
     Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
 };
 
-fn rows(send: Sender<Action>, (playing, muted, has_track): (bool, bool, bool)) -> Vec<Item> {
+fn rows(send: Sender<Action>, state: MenuState) -> Vec<Item> {
     let mut rows = vec![];
     let mut divider = false;
-    for (index, item) in menu().into_iter().enumerate() {
+    for (index, item) in menu(state).into_iter().enumerate() {
         let Some((action, label, icon)) = item else {
             divider = !rows.is_empty();
             continue;
         };
-        let (label, icon) = match action {
-            Action::Play if playing => (crate::i18n::tr("暂停"), "pause"),
-            Action::Mute if muted => (crate::i18n::tr("取消静音"), "volume-2"),
-            Action::Next | Action::Previous if !has_track => continue,
-            _ => (label, icon),
-        };
+        if matches!(action, Action::Next | Action::Previous) && !state.has_track {
+            continue;
+        }
         let tx = send.clone();
         let mut row = Item::new(format!("tray-{index}"), icon, label, move |_, _| {
             let _ = tx.try_send(action);
@@ -107,6 +104,23 @@ fn anchor(x: i32, y: i32, cx: &App) -> Option<(DisplayId, Point<Pixels>)> {
     Some((id, at))
 }
 
+pub(in crate::ui) fn prompt_display(
+    cx: &App,
+) -> Option<std::rc::Rc<dyn gpui_kit::PlatformDisplay>> {
+    #[cfg(windows)]
+    let (id, _) = {
+        let mut cursor = POINT::default();
+        // SAFETY: the system writes the current screen position into this POINT.
+        if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut cursor) } == 0 {
+            return None;
+        }
+        anchor(cursor.x, cursor.y, cx)?
+    };
+    #[cfg(target_os = "macos")]
+    let (id, _) = anchor(0, 0, cx)?;
+    cx.displays().into_iter().find(|display| display.id() == id)
+}
+
 fn placement(x: i32, y: i32, need: Size<Pixels>, cx: &App) -> Option<(DisplayId, Bounds<Pixels>)> {
     let (id, at) = anchor(x, y, cx)?;
     let work = cx
@@ -129,11 +143,7 @@ fn options(bounds: Bounds<Pixels>, display_id: Option<DisplayId>) -> WindowOptio
         is_movable: false,
         is_minimizable: false,
         is_resizable: false,
-        window_background: if cfg!(windows) {
-            WindowBackgroundAppearance::Opaque
-        } else {
-            WindowBackgroundAppearance::Transparent
-        },
+        window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     }
 }
@@ -164,7 +174,7 @@ pub(super) fn install(cx: &mut App, actions: Sender<Action>) {
                 }
                 let tray = cx.try_global::<Tray>()?;
                 let colors = *cx.try_global::<popup::Colors>()?;
-                let entries = rows(tray.send.clone(), tray.playback.get());
+                let entries = rows(tray.send.clone(), tray.state.get());
                 let (id, bounds) = placement(x, y, popup::tray_size(&entries), cx)?;
                 Some(cx.open_window(options(bounds, Some(id)), move |w, cx| {
                     w.activate_window();
@@ -192,7 +202,15 @@ pub(super) fn install(cx: &mut App, actions: Sender<Action>) {
 pub(in crate::ui) fn capture(out: std::path::PathBuf, cx: &mut App) -> gpui_kit::Task<()> {
     // Exercise the real transparent popup without creating or invoking a shell icon.
     let (tx, _rx) = async_channel::bounded(1);
-    let entries = rows(tx, (true, true, true));
+    let entries = rows(
+        tx,
+        MenuState {
+            playing: true,
+            muted: true,
+            has_track: true,
+            desktop: false,
+        },
+    );
     let colors = *cx.global::<popup::Colors>();
     let target = popup::tray_size(&entries);
     let bounds = Bounds::centered(None, target, cx);
@@ -228,6 +246,11 @@ pub(in crate::ui) fn capture(out: std::path::PathBuf, cx: &mut App) -> gpui_kit:
                     w.draw(cx).clear(cx);
                     let frame = w.render_to_image().unwrap();
                     assert!(frame.pixels().any(|pixel| pixel[3] == 255));
+                    for x in [0, frame.width() - 1] {
+                        for y in [0, frame.height() - 1] {
+                            assert_eq!(frame.get_pixel(x, y)[3], 0, "tray corner at {x},{y}");
+                        }
+                    }
                     frame.save(out.join("tray.png")).unwrap();
                     w.remove_window();
                     true
@@ -278,8 +301,14 @@ mod tests {
             danger: 0x982436,
         };
         let (tx, rx) = async_channel::bounded(2);
-        for key in ["escape", "enter", "end enter"] {
-            let entries = rows(tx.clone(), (true, true, true));
+        for key in ["escape", "enter", "end enter", "home down down down enter"] {
+            let entries = rows(
+                tx.clone(),
+                MenuState {
+                    has_track: key != "home down down down enter",
+                    ..Default::default()
+                },
+            );
             let bounds = Bounds::new(point(px(20.), px(20.)), popup::tray_size(&entries));
             cx.update(|cx| {
                 let opening = cx.open_window(options(bounds, None), move |w, cx| {
@@ -305,6 +334,9 @@ mod tests {
             match key {
                 "escape" => assert!(rx.is_empty()),
                 "enter" => assert!(matches!(rx.try_recv(), Ok(Action::Open))),
+                "home down down down enter" => {
+                    assert!(matches!(rx.try_recv(), Ok(Action::DesktopLyrics)))
+                }
                 _ => assert!(matches!(rx.try_recv(), Ok(Action::Exit))),
             }
         }

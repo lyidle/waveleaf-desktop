@@ -1,7 +1,12 @@
 use super::*;
 use crate::ui::library::Sections;
 
-pub(super) const WIDTH: f32 = 46.;
+const WIDTH: f32 = 34.;
+const BUTTON: f32 = 32.;
+const BUTTON_GAP: f32 = 8.;
+const INSET: f32 = 3.;
+// Keep the duration column stable while the controls appear and disappear.
+pub(super) const GUTTER: f32 = WIDTH + INSET + 2. * BUTTON + BUTTON_GAP + 8.;
 const END_PAD: f32 = 6.;
 
 impl Center {
@@ -57,20 +62,17 @@ impl Center {
         let slide = lib.floats.frame(w, cx);
         let mut panel = col()
             .size_full()
+            .relative()
             .items_center()
-            .justify_end()
-            .pt(px(6.))
-            .pb(px(12.))
-            .gap(px(9.));
-        let button = |id, icon, hint, color| {
-            icon_button(id, icon, 18., hint, color, i.accent)
-                .size(px(35.))
-                .rounded(px(11.))
-                .border_1()
-                .border_color(rgb(i.border))
+            .justify_center()
+            .py(px(6.));
+        let floating = |button: Stateful<Div>| {
+            row()
+                .size(px(BUTTON))
+                .rounded(px(10.))
                 .bg(rgb(i.card))
-                .shadow_md()
-                .occlude()
+                .shadow_sm()
+                .child(button.size_full().rounded(px(10.)).occlude())
         };
         if scrollable
             && alpha > 0.
@@ -129,32 +131,44 @@ impl Center {
                     .child(rail),
             );
         }
-        let mut controls = col()
-            .items_center()
+        let mut controls = row()
+            .absolute()
+            .right(px(WIDTH + INSET))
+            .bottom(px(12. - (1. - slide) * 8.))
             .flex_shrink_0()
-            .h(px(79.))
-            .gap(px(9.))
-            .opacity(slide)
-            .relative()
-            .top(px((1. - slide) * 18.));
+            .gap(px(BUTTON_GAP))
+            .opacity(slide);
         if slide > 0. {
-            controls = controls.child(
-                button("back-to-top", "arrow-up", tr("回到顶部"), i.sub).on_click(cx.listener(
-                    |s, _, w, cx| {
-                        s.focus.focus(w, cx);
-                        s.library
-                            .scroll
-                            .scroll_to_item_strict(0, ScrollStrategy::Top);
-                        cx.notify();
-                    },
-                )),
-            );
+            controls = controls.child(floating(
+                icon_button(
+                    "back-to-top",
+                    "arrow-up",
+                    18.,
+                    tr("回到顶部"),
+                    i.sub,
+                    i.accent,
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
+                    s.focus.focus(w, cx);
+                    s.library
+                        .scroll
+                        .scroll_to_item_strict(0, ScrollStrategy::Top);
+                    cx.notify();
+                })),
+            ));
         }
         if slide > 0. && self.transport.current.is_some() {
-            controls = controls.child(
-                button("locate", "locate-fixed", tr("定位当前歌曲"), i.accent)
-                    .on_click(cx.listener(|s, _, w, cx| s.locate(w, cx))),
-            );
+            controls = controls.child(floating(
+                icon_button(
+                    "locate",
+                    "locate-fixed",
+                    18.,
+                    tr("定位当前歌曲"),
+                    i.accent,
+                    i.accent,
+                )
+                .on_click(cx.listener(|s, _, w, cx| s.locate(w, cx))),
+            ));
         }
         panel.child(controls)
     }

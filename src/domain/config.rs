@@ -18,8 +18,35 @@ pub enum IndexMode {
     Auto,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MotionMode {
+    System,
+    #[default]
+    On,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SingleClick {
+    pub tracks: bool,
+    pub lists: bool,
+    pub cards: bool,
+}
+
+impl Default for SingleClick {
+    fn default() -> Self {
+        Self {
+            tracks: false,
+            lists: false,
+            cards: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     pub eq: std::sync::Arc<super::equalizer::Equalizer>,
     pub index_mode: IndexMode,
@@ -30,11 +57,14 @@ pub struct Config {
     pub keys: super::shortcuts::Bindings,
     pub catalog: super::catalog::Catalog,
     pub listening: std::sync::Arc<super::listening::Listening>,
+    pub plugins: std::sync::Arc<super::plugins::Registry>,
     pub language: Language,
     pub login: crate::platform::login::Login,
     pub login_owner: Option<String>,
     /// None until the main window is closed or the user sets a preference.
     pub minimize_to_tray: Option<bool>,
+    pub single_click_open: SingleClick,
+    pub motion_mode: MotionMode,
     pub output: String,
     pub mode: u8,
     pub colors: Library,
@@ -56,18 +86,21 @@ impl Default for Config {
             pinned: true,
             catalog: Default::default(),
             listening: Default::default(),
+            plugins: Default::default(),
             language: Language::System,
             keys: Default::default(),
             login: Default::default(),
             login_owner: None,
             minimize_to_tray: None,
+            single_click_open: SingleClick::default(),
+            motion_mode: MotionMode::default(),
             output: String::new(),
             mode: 0,
             colors: Library::default(),
             roots: vec![],
             favorites: BTreeSet::new(),
             recent: vec![],
-            volume: 65,
+            volume: Config::DEFAULT_VOLUME,
             play_mode: Default::default(),
         }
     }
@@ -75,6 +108,8 @@ impl Default for Config {
 
 const MAX_RECENT: usize = 100;
 impl Config {
+    pub const DEFAULT_VOLUME: u8 = 100;
+
     pub fn login_for(&self, exe: &Path) -> crate::platform::login::Login {
         if self.login_owner.as_deref() == Some(&crate::platform::login::identity(exe)) {
             self.login
@@ -82,6 +117,17 @@ impl Config {
             crate::platform::login::Login::Off
         }
     }
+    pub fn caption_mode(&self) -> u8 {
+        self.desktop.mode.unwrap_or(self.mode)
+    }
+
+    pub fn set_caption_mode(&mut self, mode: u8, linked: bool) {
+        self.desktop.mode = (!linked).then_some(mode);
+        if linked {
+            self.mode = mode;
+        }
+    }
+
     pub fn set_login(&mut self, exe: &Path, mode: crate::platform::login::Login) {
         self.login = mode;
         self.login_owner = (mode != crate::platform::login::Login::Off)
@@ -145,6 +191,20 @@ impl Config {
 mod tests {
     use super::*;
     use crate::storage::Store;
+
+    #[test]
+    fn fresh_settings_use_full_volume_and_linked_lyrics() {
+        let mut c = Config::default();
+        assert_eq!(c.volume, 100);
+        assert_eq!(c.desktop.mode, None);
+        c.mode = 2;
+        assert_eq!(c.caption_mode(), 2);
+        c.set_caption_mode(1, true);
+        assert_eq!((c.mode, c.caption_mode()), (1, 1));
+        c.set_caption_mode(0, false);
+        assert_eq!((c.mode, c.caption_mode()), (1, 0));
+    }
+
     #[test]
     fn round_trip_and_single_writer() -> Result<()> {
         let tmp = tempfile::tempdir()?;

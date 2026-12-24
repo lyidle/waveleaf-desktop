@@ -22,9 +22,9 @@ try {
         foreach ($name in $files) {
             $level = if ($name -match '\.(?:br|png)$') { [IO.Compression.CompressionLevel]::NoCompression }
                      else { [IO.Compression.CompressionLevel]::SmallestSize }
-            $entry = $zip.CreateEntry("waveleaf/$name", $level)
+            $entry = $zip.CreateEntry("waveleaf-desktop/$name", $level)
             # Include only the public checker. Enabling it remains local to each clone.
-            if ($name -ceq '.githooks/commit-msg') { $entry.ExternalAttributes = 0x81ed0000 }
+            if ($name -cin '.githooks/pre-commit','.githooks/commit-msg','harmony/build.sh') { $entry.ExternalAttributes = 0x81ed0000 }
             $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
             $inputFile = [IO.File]::OpenRead((Join-Path $root $name))
             try {

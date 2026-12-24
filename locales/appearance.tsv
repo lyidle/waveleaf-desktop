@@ -28,6 +28,7 @@ zh-CN	en	ja
 请选择配色 JSON 文件	Select a palette JSON file.	配色 JSON ファイルを選択してください。
 不支持的配色文件	Unsupported palette file.	この配色ファイルには対応していません。
 配色已不存在	Palette no longer exists.	配色はもう存在しません。
+名称	Name	名前
 为配色命名	Name this palette	配色に名前を付ける
 我的配色	My palette	自分の配色
 请检查颜色数值	Check your color values.	色の値を確認してください。
@@ -51,7 +52,7 @@ zh-CN	en	ja
 确认删除「{0}」？	Delete “{0}”?	「{0}」を削除しますか？
 删除配色	Delete palette	配色を削除
 已删除配色	Palette deleted	配色を削除しました
-点击切换配色，再次点击已选配色进行微调。	Select a palette. Click it again to fine-tune it.	配色を選び、もう一度クリックすると調整できます。
+点击配色即可应用，点击右侧铅笔编辑。	Click a palette to apply it. Use the pencil on the right to edit.	配色をクリックすると適用されます。編集するには右側の鉛筆をクリックしてください。
 导入配色	Import palette	配色を読み込む
 全部	All	すべて
 当前 · {0}	Current · {0}	現在 · {0}
@@ -69,10 +70,15 @@ zh-CN	en	ja
 调色板风格	Palette style	配色スタイル
 反转色相	Invert hue	色相を反転
 对比度	Contrast	コントラスト
-使用自动配色	Use automatic color	自動配色を使用
-恢复自动配色	Reset to automatic	自動配色に戻す
+颜色格式	Color format	カラーフォーマット
+色相	Hue	色相
+饱和度与亮度	Saturation and brightness	彩度と明度
+复制颜色值	Copy color value	カラーコードをコピー
+六位十六进制颜色	Six-digit hex color	6 桁のカラーコード
+颜色值超出范围或格式有误	Invalid color format or value	色の形式または値が正しくありません
 正文颜色	Text color	本文の色
 强调色	Accent	アクセント
 辅助文字	Secondary text	補助テキスト
 选中底色	Selection background	選択時の背景
 页面背景	Page background	ページ背景
+恢复当前模式的自动配色	Restore automatic colors for this mode	現在のモードを自動配色に戻す

@@ -1,12 +1,37 @@
 use super::*;
 use crate::{domain::transfer::Payload, storage::diagnostics, ui::picker::Picker};
 
+fn storage_row(glyph: &str, name: &'static str, hint: &'static str, i: Ink) -> Div {
+    row()
+        .w_full()
+        .flex_shrink_0()
+        .gap(px(12.))
+        .py(px(15.))
+        .child(
+            row()
+                .size(px(37.))
+                .flex_shrink_0()
+                .rounded(px(10.))
+                .bg(rgb(i.tint))
+                .justify_center()
+                .child(icon(glyph, 18., i.accent)),
+        )
+        .child(
+            col()
+                .min_w_0()
+                .flex_1()
+                .gap(px(5.))
+                .child(strong(name, 14., i.ink))
+                .child(label(hint, 12., i.sub).line_height(px(19.))),
+        )
+}
+
 impl Center {
     pub(in crate::ui) fn transfer_actions(&self, part: Part, i: Ink, cx: &Cx) -> Div {
         let id = part.slug();
-        let button = if part == Part::Playlists { 26. } else { 31. };
+        let button = if part == Part::Playlists { 26. } else { 34. };
         row()
-            .gap(px(if part == Part::Playlists { 0. } else { 3. }))
+            .gap(px(if part == Part::Playlists { 3. } else { 8. }))
             .flex_shrink_0()
             .child(
                 tool(
@@ -118,6 +143,7 @@ impl Center {
             self.scan(cx);
         }
         if matches!(part, Part::All | Part::General) {
+            self.c.motion_mode.apply(cx);
             self.apply_player_settings();
             if output != self.c.output {
                 self.choose_output(&output, cx);
@@ -170,7 +196,7 @@ impl Center {
             1 => self.location_panel(cx),
             2 => self.space_panel(cx).child(self.diagnostic_panel(cx)),
             _ => {
-                let mut sections = panel(i).gap_0();
+                let mut sections = surface(i).px(px(20.)).flex_shrink_0();
                 for (n, (part, icon, label, desc)) in [
                     (
                         Some(Part::General),
@@ -206,7 +232,7 @@ impl Center {
                         Some(Part::Themes),
                         "palette",
                         tr("歌词配色"),
-                        tr("自定义的桌面歌词配色。"),
+                        tr("包含预设和自定义配色的明暗两套颜色。"),
                     ),
                     (
                         Some(Part::Player),
@@ -225,32 +251,11 @@ impl Center {
                 .enumerate()
                 {
                     sections = sections.child(
-                        row()
-                            .w_full()
-                            .gap(px(12.))
-                            .min_h(px(75.))
-                            .py(px(12.))
-                            .flex_shrink_0()
+                        storage_row(icon, label, desc, i)
                             .when(n > 0, |d| d.border_t_1().border_color(rgb(i.border)))
                             .child(
-                                row()
-                                    .size(px(36.))
-                                    .rounded(px(9.))
-                                    .bg(rgb(i.tint))
-                                    .justify_center()
-                                    .child(glyph(icon, 17., i.accent)),
-                            )
-                            .child(
-                                col()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .gap(px(5.))
-                                    .child(title(label, 15., i.ink))
-                                    .child(text(desc, 12., i.sub)),
-                            )
-                            .child(
                                 button(format!("load-section-{n}"), tr("导入"), "upload", i, false)
-                                    .w(px(96.))
+                                    .w(px(110.))
                                     .on_click(cx.listener(move |s, _, w, cx| {
                                         if let Some(part) = part {
                                             s.import_part(part, w, cx)
@@ -267,7 +272,7 @@ impl Center {
                                     i,
                                     false,
                                 )
-                                .w(px(124.))
+                                .w(px(137.))
                                 .on_click(cx.listener(
                                     move |s, _, w, cx| {
                                         if let Some(part) = part {
@@ -284,10 +289,32 @@ impl Center {
                             ),
                     );
                 }
-                col().gap(px(13.)).child(panel(i).child(row().gap(px(9.))
-                    .child(col().flex_1().min_w_0().gap(px(5.)).child(title(tr("全部配置"),16.,i.ink)).child(text(tr("含音乐库路径、歌单和收听记录，不含音频、索引或日志。"),12.,i.sub)))
-                    .child(button("import-settings",tr("导入配置"),"upload",i,false).on_click(cx.listener(|s,_,w,cx|s.import_part(Part::All,w,cx))))
-                    .child(button("export-settings",tr("导出配置"),"download",i,true).on_click(cx.listener(|s,_,w,cx|s.export_payload(Payload::from_config(&s.c,Part::All),w,cx)))))).child(sections)
+                let actions = row()
+                    .gap(px(10.))
+                    .flex_wrap()
+                    .child(
+                        button("import-settings", tr("导入配置"), "upload", i, false)
+                            .on_click(cx.listener(|s, _, w, cx| s.import_part(Part::All, w, cx))),
+                    )
+                    .child(
+                        button("export-settings", tr("导出配置"), "download", i, true).on_click(
+                            cx.listener(|s, _, w, cx| {
+                                s.export_payload(Payload::from_config(&s.c, Part::All), w, cx)
+                            }),
+                        ),
+                    );
+                let full = surface(i)
+                    .px(px(20.))
+                    .pb(px(17.))
+                    .flex_shrink_0()
+                    .child(storage_row(
+                        "layers",
+                        tr("全部配置"),
+                        tr("含音乐库路径、歌单和收听记录，不含音频、索引或日志。"),
+                        i,
+                    ))
+                    .child(actions);
+                col().gap(px(14.)).child(full).child(sections)
             }
         };
         col()
@@ -301,7 +328,7 @@ impl Center {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    .child(body.pr(px(9.))),
+                    .child(body.pr(px(RAIL + 7.))),
             )
     }
     // Read once per visit, away from paint and off the UI thread. Starting a

@@ -44,10 +44,11 @@ mod tests {
             include_str!("../../LICENSE").replace("\r\n", "\n").trim()
         );
         let notices = super::unpack().unwrap();
+        assert!(!notices.contains("LXGW"));
         for key in [
             "gpui-kit 1.0.0",
             "Lucide Icons",
-            "SIL OPEN FONT LICENSE",
+            "harfrust",
             "rodio",
             "lofty",
             "Brotli",

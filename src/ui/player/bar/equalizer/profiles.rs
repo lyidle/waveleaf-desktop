@@ -184,7 +184,7 @@ impl Center {
                 })
                 .when(bindable, |r| {
                     r.child(
-                        choice(
+                        button(
                             "eq-bind",
                             if bound {
                                 tr("解除绑定")
@@ -223,7 +223,7 @@ impl Center {
                         .py(px(3.))
                         .child(grow().child(TextField::search(field)))
                         .child(
-                            choice("eq-import-headphone", tr("导入"), "upload", i, false)
+                            button("eq-import-headphone", tr("导入"), "upload", i, false)
                                 .on_click(cx.listener(|s, _, w, cx| s.import_curve(w, cx))),
                         ),
                 )

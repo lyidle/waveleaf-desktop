@@ -1,4 +1,5 @@
 zh-CN	en	ja
+请先完成当前操作，再退出听澜。	Finish the current action before quitting Waveleaf.	現在の操作を完了してからウェーブリーフを終了してください。
 音乐库路径应为绝对路径	Library paths must be absolute.	ライブラリのパスは絶対パスで指定してください。
 磁盘空间不足，请清理后重试	Free up some disk space and try again.	ディスクの空き容量を確保してからもう一度お試しください。
 存储位置只读，请选择其他位置	This location is read-only. Choose another folder.	この場所は読み取り専用です。別のフォルダーを選んでください。
@@ -12,8 +13,6 @@ WAVELEAF_DATA 需要使用绝对路径	WAVELEAF_DATA must be an absolute path.	W
 {0} B	{0} B	{0} B
 {0} KB	{0} KB	{0} KB
 {0} MB	{0} MB	{0} MB
-找不到程序内的字体资源	The bundled font could not be located.	内蔵フォントが見つかりません。
-内置字体长度错误	Unexpected size for the bundled font.	内蔵フォントのサイズが正しくありません。
 浅色	Light	ライト
 深色	Dark	ダーク
 确认	Confirm	確認

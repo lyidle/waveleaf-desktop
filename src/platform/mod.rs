@@ -17,12 +17,27 @@ pub fn build_target() -> &'static str {
         ("windows", "aarch64") => "Windows ARM64",
         ("macos", "aarch64") => crate::i18n::tr("macOS · Apple 芯片"),
         ("macos", "x86_64") => "macOS · Intel",
+        ("linux", "x86_64") => "Linux x64",
+        ("linux", "aarch64") => "Linux ARM64",
         (_, arch) => arch,
     }
 }
 
 pub fn reveal(path: &Path, inside: bool) -> Result<()> {
     anyhow::ensure!(path.try_exists()?, crate::i18n::tr("文件或目录不存在"));
+    #[cfg(target_os = "linux")]
+    {
+        let folder = if inside {
+            path
+        } else {
+            path.parent().unwrap_or(path)
+        };
+        anyhow::ensure!(
+            folder.is_absolute() && folder.is_dir(),
+            crate::i18n::tr("文件或目录不存在")
+        );
+        Command::new("xdg-open").arg(folder).spawn()?;
+    }
     #[cfg(windows)]
     {
         let mut cmd = Command::new(

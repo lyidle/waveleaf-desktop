@@ -1,5 +1,14 @@
 use super::*;
-use crate::ui::popup::MenuHint as _;
+use swatch::Slot;
+
+#[derive(Clone, Copy)]
+pub(in crate::ui) enum Track {
+    Plane,
+    Hue,
+    Contrast,
+    SwatchPlane,
+    SwatchHue,
+}
 
 fn gradient(a: u32, b: u32) -> Background {
     linear_gradient(
@@ -19,27 +28,42 @@ fn thumb(color: u32) -> Div {
         .absolute()
 }
 impl Center {
-    fn pick_at(&mut self, index: usize, point: Point<Pixels>, w: &mut Window, cx: &mut Cx) {
-        let area = self.studio.areas[index].get();
+    fn pick_at(&mut self, track: Track, point: Point<Pixels>, w: &mut Window, cx: &mut Cx) {
+        let area = self.studio.areas[track as usize].get();
         if area.size.width <= px(0.) || area.size.height <= px(0.) {
             return;
         }
         let x = ((point.x - area.origin.x) / area.size.width).clamp(0., 1.);
         let y = ((point.y - area.origin.y) / area.size.height).clamp(0., 1.);
-        match index {
-            0 => {
+        match track {
+            Track::Plane => {
                 self.studio.draft.seed.s = x;
                 self.studio.draft.seed.b = 1. - y;
             }
-            1 => self.studio.draft.seed.h = 360. * x,
-            _ => self.studio.draft.tune.contrast = (x * 200. - 100.).round() as i16,
+            Track::Hue => self.studio.draft.seed.h = 360. * x,
+            Track::SwatchPlane | Track::SwatchHue => {
+                self.pick_color(matches!(track, Track::SwatchPlane), x, y, w, cx);
+                return;
+            }
+            Track::Contrast => self.studio.draft.tune.contrast = (x * 200. - 100.).round() as i16,
         }
         self.preview(w, cx, true)
     }
-    fn interactive_bar(&self, index: usize, d: Div, cx: &mut Cx) -> Stateful<Div> {
+    fn interactive_bar(&self, track: Track, d: Div, cx: &Cx) -> Stateful<Div> {
+        let index = track as usize;
         let bounds = self.studio.areas[index].clone();
+        let name = match track {
+            Track::Plane | Track::SwatchPlane => tr("饱和度与亮度"),
+            Track::Hue | Track::SwatchHue => tr("色相"),
+            Track::Contrast => tr("对比度"),
+        };
         d.id(("color-field", index))
-            .debug_selector(|| format!("theme-track-{index}"))
+            .aria_label(name)
+            .debug_selector(|| match track {
+                Track::SwatchPlane => "color-plane".to_string(),
+                Track::SwatchHue => "color-hue".to_string(),
+                _ => format!("theme-track-{index}"),
+            })
             .relative()
             .cursor_pointer()
             .child(
@@ -54,15 +78,15 @@ impl Center {
                 cx.listener(move |v, e: &MouseDownEvent, w, cx| {
                     cx.stop_propagation();
                     v.clear_reveal(w);
-                    v.studio.drag.set(Some(index));
-                    v.pick_at(index, e.position, w, cx);
+                    v.studio.drag.set(Some(track));
+                    v.pick_at(track, e.position, w, cx);
                 }),
             )
     }
 
     // Capture at the window, including the release outside the track. No
     // view update is scheduled for ordinary pointer movement.
-    fn color_capture(&self, cx: &Cx) -> impl IntoElement + use<> {
+    pub(in crate::ui) fn color_capture(&self, cx: &Cx) -> impl IntoElement + use<> {
         let view = cx.weak_entity();
         let gesture = self.studio.drag.clone();
         canvas(
@@ -94,13 +118,15 @@ impl Center {
         .absolute()
         .inset_0()
     }
-    pub(super) fn spectrum(&self, cx: &mut Cx) -> Div {
-        let d = self.studio.draft;
-        let i = self.i;
-        let hsb = d.seed;
+    pub(in crate::ui) fn color_tracks(
+        &self,
+        hsb: Hsb,
+        small: bool,
+        cx: &Cx,
+    ) -> (Stateful<Div>, Stateful<Div>) {
         let field = div()
             .w_full()
-            .h(px(176.))
+            .h(px(if small { 156. } else { 176. }))
             .rounded(px(10.))
             .bg(gradient(0xffffff, Hsb::hue(hsb.h).rgb()))
             .child(
@@ -138,10 +164,25 @@ impl Center {
                 .ml(px(-8.))
                 .top(px(5.)),
         );
-        let mut formats = row().gap(px(4.)).flex_1();
+        let (plane, hue) = if small {
+            (Track::SwatchPlane, Track::SwatchHue)
+        } else {
+            (Track::Plane, Track::Hue)
+        };
+        (
+            self.interactive_bar(plane, field, cx),
+            self.interactive_bar(hue, band, cx),
+        )
+    }
+    pub(super) fn spectrum(&self, cx: &mut Cx) -> Div {
+        let d = self.studio.draft;
+        let i = self.i;
+        let (field, band) = self.color_tracks(d.seed, false, cx);
+        let mut formats = segments("color-format", i).flex_1();
         for (k, label) in ["HEX", "HSB", "RGB"].iter().enumerate() {
             let active = d.tune.format as usize == k;
-            formats = formats.child(
+            formats = formats.item(
+                active,
                 choice(format!("fmt-{k}"), *label, "", i, active)
                     .flex_1()
                     .h(px(32.))
@@ -177,8 +218,8 @@ impl Center {
             .p(px(21.))
             .gap(px(14.))
             .child(title(tr("主要颜色"), 16., i.ink))
-            .child(self.interactive_bar(0, field, cx))
-            .child(self.interactive_bar(1, band, cx))
+            .child(field)
+            .child(band)
             .child(row().gap(px(12.)).child(formats).child(
                 button("copy-color", tr("复制"), "copy", i, false).on_click(cx.listener(
                     |v, _, _, cx| {
@@ -199,38 +240,91 @@ impl Center {
             )
             .child(self.color_capture(cx))
     }
-    pub(super) fn modes(&self, cx: &mut Cx) -> Div {
-        let i = self.i;
-        let d = self.studio.draft;
-        let mut modes = row().gap(px(6.));
+    pub(super) fn modes(&self, cx: &mut Cx) -> Stateful<Div> {
+        self.mode_choices(false, self.studio.draft.mode, cx)
+    }
+
+    fn mode_choices(&self, lyrics: bool, current: u8, cx: &Cx) -> Stateful<Div> {
+        let mut modes = segments("appearance-options", self.i).aria_label(tr("外观模式"));
         for (k, (label, icon)) in MODES.into_iter().enumerate() {
-            modes = modes.child(
-                choice(format!("mode{k}"), tr(label), icon, i, k == d.mode as usize)
+            let id = if lyrics {
+                format!("caption-mode-{k}")
+            } else {
+                format!("mode{k}")
+            };
+            modes = modes.item(
+                k == current as usize,
+                choice(id, tr(label), icon, self.i, k == current as usize)
                     .flex_1()
-                    .h(px(36.))
+                    .h(px(30.))
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        if v.studio.draft.mode != k as u8 {
+                        if current == k as u8 {
+                            return;
+                        }
+                        if lyrics {
+                            let (_, linked) = v.caption_appearance();
+                            v.set_caption_appearance(k as u8, linked, w, cx);
+                        } else {
                             v.select_mode(k as u8, w, cx);
                             v.dissolve(w, cx);
                         }
                     })),
             );
         }
-        modes
+        modes.into_element()
+    }
+
+    pub(in crate::ui) fn appearance_card(&self, cx: &Cx) -> Div {
+        let i = self.i;
+        let lyrics = self.page == Page::Desktop;
+        let (current, linked) = if lyrics {
+            self.caption_appearance()
+        } else {
+            (self.c.mode, self.c.desktop.mode.is_none())
+        };
+        surface(i)
+            .flex_row()
+            .items_center()
+            .px(px(14.))
+            .h(px(60.))
+            .gap(px(10.))
+            .flex_shrink_0()
+            .child(title(tr("外观模式"), 14., i.ink).flex_shrink_0())
+            .child(grow())
+            .child(
+                div()
+                    .w(px(352.))
+                    .child(self.mode_choices(lyrics, current, cx)),
+            )
+            .child(
+                switch_hit("sync-mode")
+                    .h(px(36.))
+                    .gap(px(7.))
+                    .px(px(6.))
+                    .flex_shrink_0()
+                    .aria_label(tr("同步明暗"))
+                    .aria_toggled(linked.into())
+                    .child(text(tr("同步明暗"), 14., i.ink))
+                    .child(toggle(linked, i))
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        v.set_caption_appearance(current, !linked, w, cx);
+                    })),
+            )
     }
     pub(super) fn tuning(&self, cx: &mut Cx) -> Div {
         let i = self.i;
         let d = self.studio.draft;
-        let mut tones = row().gap(px(6.));
+        let mut tones = segments("tone", i).w_full();
         for (k, label) in [tr("原色"), tr("柔和"), tr("鲜明"), tr("单色")]
             .iter()
             .enumerate()
         {
             let on = d.tune.tone as usize == k;
-            tones = tones.child(
+            tones = tones.item(
+                on,
                 choice(format!("tone{k}"), tr(label), "", i, on)
                     .flex_1()
-                    .h(px(36.))
+                    .h(px(30.))
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if !on {
                             v.studio.draft.tune.tone = k as u8;
@@ -265,7 +359,8 @@ impl Center {
         let mut contrast = row().gap(px(9.));
         for (dir, name) in [(-1, "minus"), (1, "plus")] {
             if dir == 1 {
-                contrast = contrast.child(grow().child(self.interactive_bar(2, track(), cx)))
+                contrast =
+                    contrast.child(grow().child(self.interactive_bar(Track::Contrast, track(), cx)))
             }
             contrast = contrast.child(
                 button(format!("contrast{dir}"), "", name, i, false).on_click(cx.listener(
@@ -284,12 +379,16 @@ impl Center {
             col()
                 .gap(px(4.))
                 .child(
-                    row().gap(px(6.)).child(text("*", 14., i.red)).child(
-                        grow().child(
-                            TextField::new(&self.studio.name)
-                                .invalid(i.red, self.studio.name_error.is_some()),
+                    row()
+                        .gap(px(6.))
+                        .child(text("*", 14., i.red))
+                        .child(text(tr("名称"), 14., i.ink))
+                        .child(
+                            grow().child(
+                                TextField::new(&self.studio.name)
+                                    .invalid(i.red, self.studio.name_error.is_some()),
+                            ),
                         ),
-                    ),
                 )
                 .children(self.studio.name_error.clone().map(|s| text(s, 12., i.red)))
         };
@@ -306,44 +405,27 @@ impl Center {
                 tr("页面背景"),
                 tr("卡片背景"),
             ][n];
-            // The last sample is the card itself. A subtle keyline keeps
-            // matching colors visible without changing their actual fill.
-            let on = crate::domain::tones::on_color(c);
-            let faint = crate::domain::tones::contrast(c, i.card) < 1.4;
-            let edge = crate::domain::color::blend(c, on, if faint { 18 } else { 4 });
-            let group = SharedString::from(format!("preview-swatch-{n}"));
-            let band = div()
-                .h_full()
-                .flex_1()
-                .bg(rgb(c))
-                .flex()
-                .items_center()
-                .justify_center()
-                .border_1()
-                .border_color(rgb(edge))
-                .rounded(px(6.));
+            let trigger = swatch::band(n, name, c, i.card);
             bar = bar.child(
-                band.control(format!("preview-color-{n}"))
-                    .role(Role::Button)
-                    .aria_label(name)
-                    .cursor_pointer()
-                    .group(group.clone())
-                    .hover(move |s| s.border_color(rgb(on)))
-                    .child(
-                        svg()
-                            .path("icons/pencil.svg")
-                            .size(px(14.))
-                            .text_color(rgb(on))
-                            .invisible()
-                            .group_hover(group, |v| v.visible()),
-                    )
-                    .menu_hint(move |w, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(format!("{name}  #{c:06X}"))
-                            .build(w, cx)
-                    })
-                    .on_click(cx.listener(move |v, _, w, cx| v.refine_color(n, name, w, cx))),
+                self.color_popover(Slot::Theme(n), c, trigger, cx)
+                    .trigger_style(StyleRefinement::default().flex_1().h_full()),
             );
         }
+        bar = bar.child(
+            tool(
+                "reset-mode-overrides",
+                "rotate-ccw",
+                tr("恢复当前模式的自动配色"),
+                i,
+            )
+            .size(px(30.))
+            .on_click(cx.listener(|v, _, w, cx| {
+                v.close_color(cx);
+                v.studio.draft.tune.overrides[v.i.dark as usize] = [None; 6];
+                v.preview(w, cx, false);
+                v.dissolve(w, cx);
+            })),
+        );
         let sample = col()
             .gap(px(10.))
             .child(
@@ -352,9 +434,9 @@ impl Center {
                     .child(
                         action("refine-color", tr("实时预览"), "pencil", i.sub, i.accent)
                             .px_0()
-                            .on_click(
-                                cx.listener(|v, _, w, cx| v.refine_color(1, tr("强调色"), w, cx)),
-                            ),
+                            .on_click(cx.listener(|v, _, w, cx| {
+                                v.open_color(Slot::Theme(1), v.i.accent, w, cx)
+                            })),
                     )
                     .child(grow().child(name)),
             )
@@ -387,35 +469,17 @@ impl Center {
                 row()
                     .justify_between()
                     .child(title(tr("对比度"), 14., i.ink))
-                    .child(title(format!("{}%", d.tune.contrast), 13., i.accent)),
+                    .child(div().w(px(54.)).child(number(
+                        "contrast-value",
+                        d.tune.contrast.into(),
+                        (-100, 100),
+                        cx.listener(|s, value: &i32, w, cx| {
+                            s.studio.draft.tune.contrast = *value as i16;
+                            s.preview(w, cx, false);
+                        }),
+                    )))
+                    .child(text("%", 13., i.sub)),
             )
             .child(contrast)
-    }
-}
-
-impl Center {
-    fn refine_color(&mut self, n: usize, title: &'static str, w: &mut Window, cx: &mut Cx) {
-        let ink = self.i;
-        let dark = ink.dark;
-        let mut draft = self.studio.draft;
-        draft.tune.overrides[dark as usize][n] = None;
-        let natural = draft.ink(dark);
-        let values = |i: Ink| [i.ink, i.accent, i.sub, i.tint, i.bg, i.card];
-        let owner = cx.weak_entity();
-        crate::ui::swatch::open(
-            title,
-            values(ink)[n],
-            values(natural)[n],
-            w,
-            cx,
-            move |value, w, cx| {
-                let _ = owner.update(cx, |v, cx| {
-                    let d = &mut v.studio.draft;
-                    d.tune.overrides[dark as usize][n] = value;
-                    v.preview(w, cx, false);
-                    v.dissolve(w, cx);
-                });
-            },
-        );
     }
 }

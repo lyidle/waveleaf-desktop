@@ -181,8 +181,8 @@ impl Center {
                     .child(self.navigation(cx)),
             );
         }
-        let right = pad - 10.;
-        let album = width - navigation::WIDTH >= 588.;
+        let right = RAIL;
+        let album = width - navigation::GUTTER >= 530.;
         let layout = reorder::Cards::songs(album);
         let view = cx.entity();
         let list = uniform_list("songs", count, move |range, w, cx| {
@@ -245,7 +245,14 @@ impl Center {
         } else {
             i.sub
         };
-        let bg = if selected { i.tint } else { i.card };
+        let picked = !batch && self.library.picked == Some(BrowseItem::Track(index));
+        let bg = if selected {
+            i.tint
+        } else if picked {
+            blend(i.card, i.accent, 8)
+        } else {
+            i.card
+        };
         let hover = if selected {
             blend(i.tint, i.accent, 5)
         } else {
@@ -305,7 +312,11 @@ impl Center {
             .rounded(px(10.))
             .gap(px(9.))
             .pl(px(6.))
-            .pr(px(38.))
+            .pr(px(if self.library.scroll.is_scrollable() {
+                navigation::GUTTER
+            } else {
+                12.
+            }))
             .child(num)
             .child(main)
             .aria_label(tags.title.clone())
@@ -317,18 +328,13 @@ impl Center {
                     s.song_menu(index, e.position, w, cx);
                 }),
             )
-            .on_click(cx.listener(move |s, _, w, cx| {
+            .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| {
                 if s.selection.active {
                     s.selection.toggle(index);
                     cx.notify();
                     return;
                 }
-                s.focus.focus(w, cx);
-                if s.transport.current == Some(index) && !s.transport.idle() {
-                    s.toggle_play(cx);
-                } else {
-                    s.play_in_view(index, cx);
-                }
+                s.click_item(BrowseItem::Track(index), e, w, cx);
             }));
         if album {
             let caption = if tags.album.is_empty() {
@@ -365,6 +371,7 @@ impl Center {
             },
         )
         .text_right()
+        .debug_selector(move || format!("song-duration-{row_id}"))
         .w(px(63.))
         .flex_shrink_0();
         if (tags.partial || tags.unreadable) && !dragging {

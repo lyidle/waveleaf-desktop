@@ -190,6 +190,7 @@ impl Center {
         }
         let i = self.i;
         w.open_alert_dialog(cx, move |d, w, _| {
+            let d = d.entrance(gpui_kit::component::dialog::DialogEntrance::Fade);
             let copy = path.clone();
             let reveal = path.clone();
             let wide = w.viewport_size().width >= px(775.);
@@ -245,7 +246,8 @@ impl Center {
                         .child(details("file-text", tr("歌曲信息"), &media, wide, i).w_full())
                         .child(channels),
                 );
-            d.title(title(name.clone(), 18., i.ink).truncate())
+            d.centered()
+                .title(title(name.clone(), 18., i.ink).truncate())
                 .width(width)
                 .description(body)
                 .show_cancel(false)

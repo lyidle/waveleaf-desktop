@@ -8,19 +8,24 @@ pub(in crate::ui) struct Phrase {
 }
 
 impl Center {
-    pub(super) fn phrases(&self, layout: Layout) -> Vec<Phrase> {
+    pub(super) fn phrases(
+        &self,
+        layout: Layout,
+        ms: u64,
+        at: usize,
+        previous: bool,
+    ) -> Vec<Phrase> {
         let c = &self.c.desktop;
-        let ms = c.position(self.displayed_position());
         let lines = &self.detail.lines;
-        let at = lines.at(ms);
         let first = at.saturating_sub(1);
+        let before = usize::from(previous);
         let mut result = vec![];
         for (idx, (_, label)) in lines
             .timed
             .iter()
             .enumerate()
-            .skip(first)
-            .take(if layout.double { 2 } else { 1 })
+            .skip(first.saturating_sub(before))
+            .take(before + if layout.double { 2 } else { 1 })
         {
             let mut sub = vec![];
             if let Some(extra) = lines.extra.get(idx) {
@@ -35,7 +40,9 @@ impl Center {
                     sub.push(label.clone());
                 }
             }
-            let highlight = if idx + 1 != at {
+            let highlight = if idx < first {
+                label.len()
+            } else if idx + 1 != at {
                 0
             } else if c.progressive {
                 lines.highlight(idx, ms, self.duration())
@@ -66,21 +73,55 @@ impl Center {
 }
 
 pub(in crate::ui) fn caption(layout: Layout, phrases: Vec<Phrase>) -> Div {
-    let mut result = col()
+    flow(layout, phrases, 0)
+}
+
+pub(super) fn flow(layout: Layout, phrases: Vec<Phrase>, first: usize) -> Div {
+    col()
+        .font_family(font::FAMILY)
         .w_full()
         .min_w_0()
         .gap(px(layout.gap as f32))
-        .opacity(layout.opacity as f32 / 100.);
-    for (n, phrase) in phrases.into_iter().enumerate() {
-        let mut block = col().w_full().flex_shrink_0().min_w_0();
-        let size = layout.size as f32;
-        block = block.child(line(phrase.main, phrase.highlight, n, size, layout));
-        for label in phrase.sub {
-            block = block.child(line(label, 0, n, (size * 0.64).max(12.), layout));
-        }
-        result = result.child(block);
+        .opacity(layout.opacity as f32 / 100.)
+        .children(
+            phrases
+                .into_iter()
+                .enumerate()
+                .map(|(n, phrase)| phrase.block(layout, first + n)),
+        )
+}
+
+fn line_height(size: f32) -> f32 {
+    size * 1.34 + 3.
+}
+
+fn sub_size(layout: Layout) -> f32 {
+    (layout.size as f32 * 0.64).max(12.)
+}
+
+pub(super) fn block_height(layout: Layout, sub: usize) -> f32 {
+    line_height(layout.size as f32) + sub as f32 * line_height(sub_size(layout))
+}
+
+impl Phrase {
+    pub(super) fn block(self, layout: Layout, n: usize) -> Div {
+        col()
+            .w_full()
+            .flex_shrink_0()
+            .min_w_0()
+            .child(line(
+                self.main,
+                self.highlight,
+                n,
+                layout.size as f32,
+                layout,
+            ))
+            .children(
+                self.sub
+                    .into_iter()
+                    .map(|label| line(label, 0, n, sub_size(layout), layout)),
+            )
     }
-    result
 }
 
 fn line(
@@ -178,6 +219,6 @@ fn line(
         },
     )
     .w_full()
-    .h(px(size * 1.34 + 3.))
+    .h(px(line_height(size)))
     .flex_shrink_0()
 }

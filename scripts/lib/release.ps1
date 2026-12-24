@@ -20,24 +20,28 @@ function Get-ReleaseDirectory([string]$Root, [switch]$SourceOnly, [switch]$Creat
 
 function Get-WaveleafSourceFiles([string]$Root) {
     $files = @(
-        '.gitattributes','.gitignore','.githooks/commit-msg','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
-        'scripts/dev.ps1','scripts/lib/reset-package.ps1','scripts/package/all.ps1','scripts/package/windows.ps1','scripts/package/macos.ps1',
+        '.gitattributes','.gitignore','.githooks/pre-commit','.githooks/commit-msg','LICENSE','build.rs','Cargo.toml','Cargo.lock','src/main.rs','docs/build.md',
+        'scripts/dev.ps1',
+        'scripts/dev.mjs','scripts/dev/actions.mjs','scripts/dev/linux.mjs','scripts/dev/menu.mjs','scripts/dev/run.mjs','scripts/dev/silence.mjs','scripts/dev/test.mjs','scripts/dev/windows.mjs',
+        'scripts/lib/reset-package.ps1','scripts/package/all.ps1','scripts/package/waveleaf.desktop','scripts/package/windows.ps1','scripts/package/macos.ps1',
         'scripts/package/verify-release.ps1','scripts/package/bundle-source.ps1','scripts/lib/release.ps1',
         'scripts/lib/apple-cross.ps1','scripts/lib/build-tools.ps1','scripts/lib/windows-tools.ps1',
         'scripts/lib/build-uninstall.rs','scripts/lib/uninstall.rs',
         'scripts/lib/mac-archive.mjs','scripts/lib/mac-bundle.mjs','scripts/lib/mac-imports.json',
         'scripts/lib/mac-link.rs','scripts/lib/mac-signature.mjs','scripts/lib/mac-tools.psm1',
         'AGENTS.md','README.md','sourcemap/INDEX.md',
-        'docs/first-run.png','docs/palette.png','docs/player.png','docs/player-dark.png',
-        'assets/dusk.png','assets/OFL.txt','assets/LICENSE-LUCIDE','assets/THIRD-PARTY.txt.br',
-        'assets/LXGWWenKai-Regular.packed.br','assets/notices/Apache-2.0.txt','assets/notices/MPL-2.0.txt',
-        'assets/notices/objc2.txt','assets/notices/rust-alloc.txt','assets/notices/rust-i18n.txt','assets/notices/taffy.txt',
+        'docs/first-run.png','docs/palette.png','docs/plugins.png','docs/player.png','docs/player-dark.png',
+        'assets/dusk.png','assets/LICENSE-LUCIDE','assets/THIRD-PARTY.txt.br',
+        'scripts/package/sign-linux.mjs','scripts/signing/linux.asc','scripts/signing/linux.fingerprint',
+        'scripts/signing/backup.ps1','scripts/signing/archive.ps1','scripts/signing/vault.ps1',
+        'scripts/signing/gpg.mjs','scripts/package/linux.mjs','plugins/catalog.tsv','assets/notices/Apache-2.0.txt','assets/notices/MPL-2.0.txt',
+        'assets/notices/harfrust.txt','assets/notices/objc2.txt','assets/notices/rust-alloc.txt','assets/notices/rust-i18n.txt','assets/notices/taffy.txt',
         'src/installer/links.ps1','src/installer/finish.ps1','src/installer/remove_task.ps1','src/platform/login.ps1',
-        'scripts/package/verify-native.mjs','scripts/package/font.mjs','scripts/package/notices.mjs',
-        'scripts/lib/font-pack.mjs','src/ui/font.rs','src/ui/font/glyphs.rs','src/packed.rs',
+        'scripts/package/verify-native.mjs','scripts/package/notices.mjs',
+        'src/ui/font.rs','src/packed.rs',
         'scripts/package/artwork.mjs','scripts/lib/embedded.mjs','scripts/lib/mac-types.mjs','scripts/lib/mac-resources.mjs',
         'scripts/lib/release-flags.mjs','scripts/lib/windows-payload.mjs','scripts/lib/windows-verify.mjs',
-        'scripts/check/locales.mjs','scripts/check/smoke.ps1','scripts/check/portable.ps1','scripts/lib/catalog.mjs','scripts/lib/fixture.mjs','src/storage/schema.sql',
+        'scripts/check/plugins.mjs','scripts/check/locales.mjs','scripts/check/smoke.ps1','scripts/check/portable.ps1','scripts/lib/catalog.mjs','scripts/lib/fixture.mjs','src/storage/schema.sql',
         'locales/languages.tsv','locales/launcher.tsv','locales/music.tsv','locales/appearance.tsv',
         'src/i18n/build.rs','src/i18n/mod.rs','src/i18n/launcher.rs','src/i18n/message.rs',
         'src/audio/mod.rs','src/audio/length.rs','src/audio/tests.rs','src/storage/library.rs',
@@ -46,6 +50,9 @@ function Get-WaveleafSourceFiles([string]$Root) {
         'src/ui/appearance/mod.rs','src/ui/appearance/palette.rs','src/ui/appearance/picker.rs',
         'src/installer/wizard.rs','src/installer/integration.rs','src/installer/bootstrap.rs','src/installer/mac_entry.rs'
     )
+    . "$PSScriptRoot/harmony-source.ps1"
+    $files += "scripts/lib/harmony-source.ps1"
+    $files += @(Get-HarmonySourceFiles)
     # Check the ancestors of every explicit input before opening any files.
     $dirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($name in $files) {
@@ -92,7 +99,7 @@ function Test-WaveleafSourceArchive([string]$Root, [string]$Path) {
     try {
         if ($zip.Entries.Count -ne $names.Count) { throw 'Unexpected source archive entry count' }
         foreach ($name in $names) {
-            $entry = $zip.GetEntry("waveleaf/$name")
+            $entry = $zip.GetEntry("waveleaf-desktop/$name")
             $file = Join-Path $Root $name
             if (!$entry -or $entry.Length -ne [IO.FileInfo]::new($file).Length -or
                 (($entry.ExternalAttributes -shr 16) -band 0xf000) -notin 0,0x8000 -or ($entry.ExternalAttributes -band 0x410)) {

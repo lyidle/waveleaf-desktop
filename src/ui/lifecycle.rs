@@ -7,6 +7,7 @@ pub(super) enum Action {
     Play,
     Next,
     Mute,
+    DesktopLyrics,
     Settings,
     About,
     Exit,
@@ -16,15 +17,51 @@ pub(super) fn name() -> &'static str {
     tr(NAME)
 }
 
-pub(super) fn menu() -> [Option<(Action, &'static str, &'static str)>; 11] {
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct MenuState {
+    pub playing: bool,
+    pub muted: bool,
+    pub has_track: bool,
+    pub desktop: bool,
+}
+
+impl MenuState {
+    fn read(s: &Center) -> Self {
+        Self {
+            playing: s.transport.playing(),
+            muted: s.volume() == 0,
+            has_track: s.transport.current.is_some(),
+            desktop: s.desk.enabled(),
+        }
+    }
+}
+
+pub(super) fn menu(state: MenuState) -> [Option<(Action, &'static str, &'static str)>; 12] {
     use self::Action::*;
     [
         Some((Open, tr("打开听澜"), "audio-lines")),
         None,
         Some((Previous, tr("上一首"), "skip-back")),
-        Some((Play, tr("播放"), "play")),
+        Some(if state.playing {
+            (Play, tr("暂停"), "pause")
+        } else {
+            (Play, tr("播放"), "play")
+        }),
         Some((Next, tr("下一首"), "skip-forward")),
-        Some((Mute, tr("静音"), "volume-x")),
+        Some(if state.muted {
+            (Mute, tr("取消静音"), "volume-2")
+        } else {
+            (Mute, tr("静音"), "volume-x")
+        }),
+        Some((
+            DesktopLyrics,
+            if state.desktop {
+                tr("隐藏桌面歌词")
+            } else {
+                tr("显示桌面歌词")
+            },
+            "captions",
+        )),
         None,
         Some((Settings, tr("设置"), "settings")),
         Some((About, tr("关于听澜"), "info")),
@@ -61,36 +98,27 @@ pub(super) fn install(center: &Entity<Center>, w: &Window, cx: &mut App) {
     let window = w.window_handle();
     let view = center.downgrade();
     tray::install(cx, move |action, cx| {
+        if decision::raise(cx) {
+            return;
+        }
         let _ = window.update(cx, |_, w, cx| {
             let _ = view.update(cx, |s, cx| s.tray_action(action, w, cx));
         });
     });
-    let mut last = None;
+    let mut last = MenuState::read(center.read(cx));
+    tray::sync(last, cx);
     cx.observe(center, move |view, cx| {
-        let s = view.read(cx);
-        let state = (
-            s.transport.playing(),
-            s.volume() == 0,
-            s.transport.current.is_some(),
-            s.c.language,
-        );
-        if last != Some(state) {
-            last = Some(state);
-            tray::playback(state.0, state.1, state.2, cx);
+        let state = MenuState::read(view.read(cx));
+        if last != state {
+            last = state;
+            tray::sync(state, cx);
         }
     })
     .detach();
-    let s = center.read(cx);
-    tray::playback(
-        s.transport.playing(),
-        s.volume() == 0,
-        s.transport.current.is_some(),
-        cx,
-    );
 }
 
 impl Center {
-    fn tray_action(&mut self, action: Action, w: &mut Window, cx: &mut Cx) {
+    pub(super) fn tray_action(&mut self, action: Action, w: &mut Window, cx: &mut Cx) {
         use self::Action::*;
         match action {
             Play => {
@@ -104,7 +132,9 @@ impl Center {
             }
             Previous | Next => self.skip(matches!(action, Previous), false, cx),
             Mute => self.mute(cx),
-            Open | Settings | About | Exit => {
+            DesktopLyrics => self.toggle_desktop(w, cx),
+            Exit => self.request_exit(true, w, cx),
+            Open | Settings | About => {
                 tray::show(w, cx);
                 if w.has_active_dialog(cx) {
                     return;
@@ -112,7 +142,6 @@ impl Center {
                 match action {
                     Settings => self.show_page(Page::General, w, cx),
                     About => self.show_page(Page::About, w, cx),
-                    Exit => self.request_exit(w, cx),
                     _ => {}
                 }
             }
@@ -128,6 +157,9 @@ impl Center {
     }
 
     pub(super) fn close_requested(&mut self, w: &mut Window, cx: &mut Cx) {
+        if decision::raise(cx) {
+            return;
+        }
         if w.has_active_dialog(cx) || self.setting_busy {
             return;
         }
@@ -138,79 +170,67 @@ impl Center {
         }
     }
 
-    fn request_exit(&mut self, w: &mut Window, cx: &mut Cx) {
-        if self.setting_busy || self.defer_during_batch(cx) {
+    fn request_exit(&mut self, from_tray: bool, w: &mut Window, cx: &mut Cx) {
+        if self.setting_busy || w.has_active_dialog(cx) {
+            failure::show(
+                (!from_tray).then_some(w.window_handle()),
+                tr("请先完成当前操作，再退出听澜。").into(),
+                cx,
+            );
+            return;
+        }
+        if self.selection.working() {
+            failure::show(
+                (!from_tray).then_some(w.window_handle()),
+                tr("请等待文件操作完成，或先取消任务").into(),
+                cx,
+            );
             return;
         }
         if let Err(error) = self.flush_playback() {
             // Keep a way out even if the settings directory stays unavailable.
-            ask(
-                tr(NAME),
-                format!("waveleaf.db\n{}", i18n::user_error(&error)),
-                w,
-                cx,
-                |_, w, _| w.remove_window(),
-            );
+            let window = w.window_handle();
+            decision::Question {
+                title: tr("退出听澜"),
+                detail: format!("waveleaf.db\n{}", i18n::user_error(&error)),
+                accept: tr("直接退出"),
+                alternative: None,
+            }
+            .open((!from_tray).then_some(window), cx, move |answer, cx| {
+                if answer == decision::Answer::Accept {
+                    let _ = window.update(cx, |_, w, _| w.remove_window());
+                }
+            });
         } else {
             w.remove_window();
         }
     }
 
     fn prompt_close(&mut self, w: &mut Window, cx: &mut Cx) {
-        use gpui_kit::component::{
-            button::{Button, ButtonCustomVariant, ButtonVariants},
-            dialog::DialogFooter,
-        };
         let owner = cx.weak_entity();
-        let ink = self.i;
-        w.open_alert_dialog(cx, move |d, _, cx| {
-            let choose = |tray: bool| {
-                let owner = owner.clone();
-                move |_: &ClickEvent, w: &mut Window, cx: &mut App| {
-                    w.close_dialog(cx);
-                    let _ = owner.update(cx, |s, cx| {
-                        // A settings write failure must not block the normal exit checks.
-                        if s.remember_close(tray, cx) || !tray {
-                            s.finish_window_close(tray, w, cx);
-                        }
-                    });
-                }
-            };
-            d.title(tr("关闭主窗口"))
-                .icon(glyph("monitor", 22., ink.accent))
-                .description(
-                    col()
-                        .gap(px(5.))
-                        .child(tr("窗口隐藏后继续播放音乐"))
-                        .child(tr("选择会自动保存，可在常规设置中更改此选项。")),
-                )
-                .width(px(500.))
-                .footer(
-                    DialogFooter::new()
-                        .child(
-                            Button::new("close-cancel")
-                                .label(tr("取消"))
-                                .on_click(|_, w, cx| w.close_dialog(cx)),
-                        )
-                        .child(
-                            Button::new("close-exit")
-                                .label(tr("直接退出"))
-                                .on_click(choose(false)),
-                        )
-                        .child(
-                            Button::new("close-tray")
-                                .custom(
-                                    ButtonCustomVariant::new(cx)
-                                        .color(rgb(ink.accent).into())
-                                        .foreground(rgb(ink.accent).into())
-                                        .hover(rgb(ink.accent).into())
-                                        .hover_foreground(rgb(ink.white).into())
-                                        .active(rgb(ink.accent).into()),
-                                )
-                                .label(tray_label())
-                                .on_click(choose(true)),
-                        ),
-                )
+        let window = w.window_handle();
+        decision::Question {
+            title: tr("关闭主窗口"),
+            detail: format!(
+                "{}\n{}",
+                tr("窗口隐藏后继续播放音乐"),
+                tr("选择会自动保存，可在常规设置中更改此选项。")
+            ),
+            accept: tray_label(),
+            alternative: Some(tr("直接退出")),
+        }
+        .open(Some(window), cx, move |answer, cx| {
+            if answer == decision::Answer::Cancel {
+                return;
+            }
+            let tray = answer == decision::Answer::Accept;
+            let _ = window.update(cx, |_, w, cx| {
+                let _ = owner.update(cx, |s, cx| {
+                    if s.remember_close(tray, cx) || !tray {
+                        s.finish_window_close(tray, w, cx);
+                    }
+                });
+            });
         });
     }
 
@@ -222,7 +242,61 @@ impl Center {
                 w.minimize_window();
             }
         } else {
-            self.request_exit(w, cx);
+            self.request_exit(false, w, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Action, Center, MenuState, Store, menu, tr};
+    use gpui_kit::{AppContext, TestAppContext, base::Root};
+
+    #[gpui_kit::test]
+    fn tray_lyrics_toggles_without_activating_the_player(cx: &mut TestAppContext) {
+        let temp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, config) = Store::open(temp.path().to_owned()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let (_, cx) = cx.add_window_view(|w, cx| {
+            let view = cx.new(|cx| Center::new(db, config, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        cx.deactivate_window();
+        cx.update(|w, cx| {
+            view.update(cx, |s, cx| {
+                // Cancel the pending open before the simulated window is adopted.
+                for enabled in [true, false] {
+                    s.tray_action(Action::DesktopLyrics, w, cx);
+                    assert!(!w.is_window_active());
+                    let state = MenuState::read(s);
+                    assert_eq!(state.desktop, enabled);
+                    let mut labels =
+                        menu(state)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|(action, label, _)| {
+                                matches!(action, Action::DesktopLyrics).then_some(label)
+                            });
+                    assert_eq!(
+                        labels.next(),
+                        Some(if enabled {
+                            tr("隐藏桌面歌词")
+                        } else {
+                            tr("显示桌面歌词")
+                        })
+                    );
+                    assert!(labels.next().is_none());
+                }
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|w, cx| {
+            assert!(!w.is_window_active());
+            assert!(!view.read(cx).desk.enabled());
+            assert_eq!(cx.windows().len(), 1);
+        });
     }
 }

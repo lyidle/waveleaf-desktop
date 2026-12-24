@@ -66,6 +66,7 @@ impl Location {
             folder = next;
         }
     }
+    #[cfg(any(not(target_os = "linux"), test))]
     pub(crate) fn select(folder: &Path) -> Result<PathBuf> {
         ensure!(folder.is_dir() && !folder.is_symlink(), tr("数据目录无效"));
         let folder = normal_path(folder)?;
@@ -166,6 +167,7 @@ impl Store {
         }
         next.save(cfg)?;
         ensure!(database::check(&next.root)?, tr("数据目录无效"));
+        #[cfg(not(target_os = "linux"))]
         crate::installer::copy_data_owner(&self.root, &next.root)?;
         finish(&next.root)?;
         Ok(next)

@@ -1,4 +1,5 @@
 zh-CN	en	ja
+朱砂	Vermilion	朱色
 晨雾	Morning mist	朝霧
 浅滩	Shallows	浅瀬
 落日	Sunset	夕日
@@ -8,6 +9,7 @@ zh-CN	en	ja
 隐藏桌面歌词	Hide desktop lyrics	デスクトップ歌詞を隠す
 显示桌面歌词	Show desktop lyrics	デスクトップ歌詞を表示
 歌词样式	Lyrics style	歌詞スタイル
+与播放页的歌词样式同步，桌面歌词可单独设置。	Changes also apply to the player. Desktop lyrics have separate settings.	再生画面と同じ設定です。デスクトップ歌詞は個別に設定できます。
 取消固定播放器	Unpin player	プレーヤーの固定を解除
 固定播放器	Pin player	プレーヤーを固定
 队列为空	Queue is empty	キューは空です
@@ -25,9 +27,9 @@ zh-CN	en	ja
 减少	Decrease	減らす
 增加	Increase	増やす
 锁定位置并启用鼠标穿透	Lock position and pass clicks through	位置を固定してクリックを透過
-将鼠标移至歌词顶部中央，即可解除锁定。	Move to the top center of the lyrics to unlock them.	歌詞の上部中央にカーソルを合わせてロックを解除できます。
+按住歌词拖动窗口。锁定后，移到控制条原处点击锁图标解锁。	Drag the lyrics to move the window. To unlock, hover where the toolbar was and click the lock.	歌詞をドラッグして移動します。ロックを解除するには、ツールバーがあった位置にマウスを合わせて鍵をクリックします。
 窗口与同步	Window & sync	ウインドウと同期
-排版与字体	Layout & font	レイアウトとフォント
+歌词排版	Lyrics layout	歌詞のレイアウト
 灯火落在水面上	City lights rest on the water	水面に灯りが揺れる
 晚风掠过安静的湖岸	A breeze stirs the quiet shore	静かな湖畔を夜風が渡る
 窗口行为	Window behavior	ウインドウの動作
@@ -43,8 +45,6 @@ zh-CN	en	ja
 歌词同步	Lyrics sync	歌詞の同期
 时间偏移（毫秒）	Timing offset (ms)	時間のずれ（ミリ秒）
 正值提前，负值延后。播放器和桌面歌词同时生效。	Positive values advance the lyrics, negative values delay them. Applies to the player and desktop.	正の値で早め、負の値で遅らせます。プレーヤーとデスクトップの両方に反映されます。
-默认字体	Default font	既定のフォント
-字体	Font	フォント
 不透明度（%）	Opacity (%)	不透明度（%）
 行距	Line spacing	行間
 描边深度	Outline width	縁取りの太さ
@@ -57,7 +57,13 @@ zh-CN	en	ja
 描边颜色	Outline	縁取り色
 阴影颜色	Shadow	影の色
 当前配色	Current palette	現在の配色
-保存为新配色	Save as palette	新しい配色として保存
+同步明暗	Sync modes	明暗を同期
+预设配色	Presets	プリセット
+自定义配色	Custom palettes	カスタム配色
+重置歌词背景	Reset lyrics background	歌詞の背景をリセット
+重置当前模式配色	Reset colors for this mode	現在のモードの配色をリセット
+实时预览，保存后应用到桌面歌词。	Preview both modes. Save to apply to desktop lyrics.	保存するとデスクトップ歌詞に反映されます。
+请输入 1–60 个字符的配色名称	Use 1–60 characters for the palette name.	配色名は 1～60 文字で入力してください。
+最多可保存 120 项歌词配色	Save up to 120 lyric palettes.	歌詞の配色は 120 件まで保存できます。
 移除此配色？当前显示效果会保留。	Remove this palette? Your current appearance will be kept.	この配色を削除しますか？現在の表示は維持されます。
-配色名称	Palette name	配色名
 等待播放	Waiting for playback	再生待ち

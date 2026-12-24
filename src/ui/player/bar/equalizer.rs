@@ -90,7 +90,7 @@ impl Center {
         row()
             .gap(px(10.))
             .child(
-                choice(
+                button(
                     "eq-compare",
                     tr("按住听原声"),
                     "",
@@ -203,7 +203,7 @@ impl Center {
                 )),
             )
             .child(
-                choice("eq-save", tr("保存预设"), "plus", i, true)
+                button("eq-save", tr("保存预设"), "plus", i, true)
                     .on_click(cx.listener(|s, _, w, cx| s.save_curve(w, cx))),
             );
         let available = f32::from(w.viewport_size().height);
@@ -211,12 +211,13 @@ impl Center {
         let list_height =
             (available - height - 384.).clamp(120., if state.tab == 3 { 131. } else { 215. });
         let tab = state.tab;
-        let mut nav = row().gap(px(3.)).w_full().flex_shrink_0();
+        let mut nav = segments("eq-tabs", i).w_full();
         for (n, label) in [tr("通用音效"), tr("耳机适配"), tr("自定义"), tr("高级")]
             .into_iter()
             .enumerate()
         {
-            nav = nav.child(
+            nav = nav.item(
+                tab == n,
                 choice(format!("eq-tab-{n}"), label, "", i, tab == n)
                     .flex_1()
                     .min_w_0()
@@ -343,13 +344,14 @@ impl Center {
                         s.tune(cx, |eq| eq.session.current.limiter ^= true)
                     })),
             );
-        let mut types = row().gap(px(6.));
+        let mut types = segments("eq-kind", i).w_full();
         for (k, kind, label) in [
             (0, Kind::Peak, tr("峰值")),
             (1, Kind::LowShelf, tr("低架")),
             (2, Kind::HighShelf, tr("高架")),
         ] {
-            types = types.child(
+            types = types.item(
+                b.kind == kind,
                 choice(format!("filter-{k}"), label, "", i, b.kind == kind)
                     .flex_1()
                     .justify_center()

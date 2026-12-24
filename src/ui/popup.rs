@@ -109,17 +109,20 @@ fn measure(rows: &[Item]) -> (Pixels, f32) {
     (width, padding)
 }
 
+#[cfg(not(target_os = "linux"))]
 pub(super) fn tray_size(rows: &[Item]) -> Size<Pixels> {
     let (width, padding) = measure(rows);
     size(width, px(padding + rows.len() as f32 * 35.))
 }
 
+#[cfg(not(target_os = "linux"))]
 pub(super) fn tray_panel(
     rows: Vec<Item>,
     colors: Colors,
     w: &mut Window,
     cx: &mut App,
 ) -> Entity<impl Render + use<>> {
+    super::motion::sync_system(cx);
     let _ = layer(w, cx);
     let host = cx.global::<Hosts>().0[&w.window_handle().window_id()].clone();
     host.update(cx, |p, _| p.transient = true);
@@ -432,9 +435,9 @@ impl Render for Panel {
         let delta = if self.transient {
             0.
         } else if above {
-            4.
+            2.
         } else {
-            -4.
+            -2.
         };
         let mut panel = div()
             .absolute()
@@ -461,8 +464,13 @@ impl Render for Panel {
                 .border_1()
                 .border_color(rgb(c.border))
                 .shadow_lg();
-        } else if !cfg!(windows) {
-            panel = panel.rounded(px(10.));
+        } else {
+            // Give the flyout its own edge even on a white window or taskbar.
+            // Match the native clipping radius. The menu already reserves 1px.
+            panel = panel
+                .rounded(px(10.))
+                .border_1()
+                .border_color(rgba((c.text << 8) | 0x64));
         }
         if self.motion.target() {
             panel = panel

@@ -1,6 +1,6 @@
 # 听澜 · Waveleaf 协作规则
 
-本文件适用于整个 Waveleaf 项目。听澜是面向 Windows 10 / 11 和 macOS 的本地音乐播放器，采用 Rust 2024、GPUI Kit 和原生音频栈，应用代码使用 [GPL-3.0-only](LICENSE)。
+本文件适用于整个 Waveleaf 项目。听澜是面向 Windows 10 / 11、macOS、Linux 和鸿蒙电脑的本地音乐播放器，采用 Rust 2024、GPUI Kit 和原生音频栈，鸿蒙电脑使用 ArkUI 和 Rust 核心。应用代码使用 [GPL-3.0-only](LICENSE)。
 
 [产品与界面](README.md) · [操作与数据](docs/guide.md) · [源码地图](sourcemap/INDEX.md) · [构建与验证](docs/build.md) · [打包入口](docs/packaging.md)
 
@@ -14,7 +14,7 @@
 
 ## 开发预览与打包
 
-- 在仓库根目录运行 [`.\scripts\dev.ps1`](scripts/dev.ps1)。默认增量编译当前源码并启动 Cargo 本次返回的程序，日常重启保留开发数据。打包完成后，用这个入口复查启动。
+- 在仓库根目录运行 [`.\scripts\dev.ps1`](scripts/dev.ps1)。无参数打开开发菜单，选择 `dev` 编译并启动日常开发版。选择 `sandbox` 启动独立沙盒，`windows-qa` 和 `linux-qa` 运行隔离验收。详见[命令和目录](docs/build.md#开发菜单与隔离验收)。打包完成后，用这个入口复查启动。
 - `scripts/package/` 下的 `all.ps1`、`windows.ps1` 和 `macos.ps1` 每批打包前清空本仓的 `dist/` 和 `local/dev-data/`，目录内的曲库索引、歌单和设置一并清除。多架构用 `all.ps1` 一次构建，成品直接放在 `dist/`。仅归档源码或验包不清理。遇到占用或链接应停止，不跟随配置指向的外部目录，不动安装实例。
 
 ## 开始工作
@@ -66,3 +66,9 @@
 2. Rust 改动按授权运行格式检查、相关测试与 Clippy。语言改动运行 `node scripts/check/locales.mjs`，依赖改动运行 `node scripts/package/verify-native.mjs` 并核查许可。完整命令见[构建说明](docs/build.md)。
 3. 需要界面验收时使用隔离样本，记录平台、缩放、测试场景和结果。打包走 `scripts/package/` 公开入口。Windows 交叉构建和静态签名校验不能代替 Apple 芯片及 Intel Mac 的实机验收。
 4. 交付时列出改动路径、实际运行的命令、结果、失败原因及未验证范围。不能用已有发行包、本机单一架构或其他人的测试结果代替本次验证。
+
+## 本机签名
+
+签名材料与独立恢复包归当前项目的 `local/signing/`，只允许签名和备份工具在授权范围内使用。禁止提交、输出、随源码或安装包分发，禁止清理此目录。公开指纹与备份脚本在 `scripts/signing/`，操作说明见 [构建指南](docs/build.md)。
+
+在新工作副本中运行 `git config --local core.hooksPath .githooks` 启用提交前检查。用 `node .githooks/pre-commit --self-test` 检查本机资料和密钥排除规则。

@@ -1,3 +1,5 @@
+mod library;
+pub(super) use library::{PaletteAction, PaletteList};
 mod palette;
 mod picker;
 use self::palette::Draft;
@@ -18,8 +20,9 @@ pub(super) struct Studio {
     scroll: ScrollHandle,
     invalid: bool,
     name_error: Option<String>,
-    drag: Rc<Cell<Option<usize>>>,
-    areas: [Area; 3],
+    pub(super) picker: Option<Box<swatch::Picker>>,
+    pub(super) drag: Rc<Cell<Option<picker::Track>>>,
+    areas: [Area; 5],
 }
 impl Studio {
     pub(super) fn translate(&self, w: &mut Window, cx: &mut Cx) {
@@ -77,6 +80,7 @@ impl Studio {
             group: None,
             scroll: ScrollHandle::new(),
             invalid: false,
+            picker: None,
             drag: Default::default(),
             areas: Default::default(),
         }
@@ -101,6 +105,7 @@ impl Center {
     pub(super) fn load_look(&mut self, w: &mut Window, cx: &mut Cx) {
         let before = self.i;
         self.studio.draft = Draft::from(&self.c);
+        self.close_color(cx);
         self.studio.editing = None;
         self.studio.drag.set(None);
         self.preview(w, cx, true);
@@ -111,6 +116,7 @@ impl Center {
         }
     }
     pub(super) fn select_mode(&mut self, mode: u8, w: &mut Window, cx: &mut Cx) {
+        self.close_color(cx);
         if self.studio.draft.mode == mode {
             return;
         }
@@ -151,6 +157,7 @@ impl Center {
             .name
             .update(cx, |f, cx| f.set_value(scheme.name.clone(), w, cx));
         let before = self.i;
+        self.close_color(cx);
         self.studio.editing = Some(old.unwrap_or_default().into());
         self.studio.draft = Draft::scheme(&scheme, self.c.mode);
         self.notice = None;
@@ -265,22 +272,22 @@ impl Center {
         );
         if let Some(base) = themes::original(old) {
             head = head.child(
-                button("reset-look", tr("还原预设"), "rotate-ccw", i, false).on_click(cx.listener(
-                    move |v, _, w, cx| {
+                tool("reset-look", "rotate-ccw", tr("还原预设"), i)
+                    .size(px(34.))
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         v.studio.draft = Draft::scheme(&base.scheme(), v.c.mode);
                         v.preview(w, cx, true);
                         v.dissolve(w, cx)
-                    },
-                )),
+                    })),
             );
         } else {
             let source = old.to_string();
             head = head.child(
-                button("reset-look", tr("重置"), "rotate-ccw", i, false).on_click(cx.listener(
-                    move |v, _, w, cx| {
+                tool("reset-look", "rotate-ccw", tr("重置"), i)
+                    .size(px(34.))
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         v.begin_scheme((!source.is_empty()).then_some(source.as_str()), w, cx);
-                    },
-                )),
+                    })),
             );
         }
         let head = head
@@ -316,243 +323,33 @@ impl Center {
                 .child(body),
         )
     }
-    fn scheme_row(&self, s: &Scheme, k: usize, cx: &mut Cx) -> Stateful<Div> {
-        let i = self.i;
-        let selected = s.name == self.c.colors.active;
-        let preset = themes::original(&s.name);
-        let [base, primary, other] = s.sample();
-        let swatch = row()
-            .w(px(62.))
-            .h(px(29.))
-            .flex_shrink_0()
-            .child(div().h_full().w(px(18.)).rounded_l(px(8.)).bg(rgb(base)))
-            .child(div().h_full().w(px(25.)).bg(rgb(primary)))
-            .child(div().h_full().flex_1().rounded_r(px(8.)).bg(rgb(other)));
-        let mut line = list_item(("scheme-row", k), i, selected)
-            .h(px(52.))
-            .px(px(9.))
-            .debug_selector(|| format!("scheme-row-{k}"));
-        let name = s.name.clone();
-        let display = scheme_label(&name);
-        let mut pick = row()
-            .id(SharedString::from(format!("swatch-{k}")))
-            .debug_selector(|| format!("swatch-{k}"))
-            .cursor_pointer()
-            .flex_1()
-            .min_w_0()
-            .pl(px(4.))
-            .h_full()
-            .gap(px(13.))
-            .child(swatch)
-            .child(title(display, 14., if selected { i.accent } else { i.ink }).truncate());
-        if preset.is_some_and(|p| p.scheme() != *s) {
-            pick = pick.child(text(tr("已调整"), 12., i.sub).flex_shrink_0());
-        }
-        if selected {
-            pick = pick
-                .child(grow())
-                .child(glyph("check", 16., i.accent))
-                .child(title(tr("使用中"), 12., i.accent));
-        }
-        line = line.child(pick.on_click(cx.listener(move |v, _, w, cx| {
-            if selected {
-                v.begin_scheme(Some(&name), w, cx);
-            } else {
-                let mut cfg = v.c.clone();
-                cfg.colors.active = name.clone();
-                if let Err(e) = v.update_library(cfg, w, cx) {
-                    v.report(Err(e), "");
-                } else {
-                    v.notice = None;
-                }
-                cx.notify();
-            }
-        })));
-        for (action, label, icon) in [
-            (0, tr("编辑"), "pencil"),
-            (1, tr("导出"), "download"),
-            (2, tr("删除"), "trash"),
-        ] {
-            if action == 2 && preset.is_some() {
-                continue;
-            }
-            let name = s.name.clone();
-            let hover = if action == 2 { i.red } else { i.accent };
-            line = line.child(
-                style::action(
-                    format!("color-action-{k}-{action}"),
-                    label,
-                    icon,
-                    i.sub,
-                    hover,
-                )
-                .on_click(cx.listener(move |v, _, w, cx| match action {
-                    0 => v.begin_scheme(Some(&name), w, cx),
-                    1 => v.export_colors(Some(&name), w, cx),
-                    _ => {
-                        let prompt = if v.c.colors.active == name {
-                            tf("删除「{0}」并切换到默认配色？", &[&name])
-                        } else {
-                            tf("确认删除「{0}」？", &[&name])
-                        };
-                        let name = name.clone();
-                        ask(tr("删除配色"), prompt, w, cx, move |v, w, cx| {
-                            let mut cfg = v.c.clone();
-                            let r = cfg
-                                .colors
-                                .remove(&name)
-                                .and_then(|_| v.update_library(cfg, w, cx));
-                            v.report(r, tr("已删除配色"));
-                            cx.notify();
-                        });
-                    }
-                })),
-            );
-        }
-        line
-    }
     pub(super) fn appearance(&self, cx: &mut Cx) -> Div {
         if let Some(editing) = &self.studio.editing {
             return self.edit_scheme(editing, cx);
         }
         let i = self.i;
         let head = self
-            .head(
-                tr("外观设置"),
-                tr("点击切换配色，再次点击已选配色进行微调。"),
-            )
+            .head(tr("外观设置"), tr("点击配色即可应用，点击右侧铅笔编辑。"))
             .child(
-                button("import-color", tr("导入配色"), "upload", i, false)
+                tool("import-color", "upload", tr("导入配色"), i)
+                    .size(px(34.))
                     .on_click(cx.listener(|v, _, w, cx| v.import_colors(w, cx))),
             )
             .child(
-                button("export-colors", tr("导出全部"), "download", i, false)
+                tool("export-colors", "download", tr("导出全部"), i)
+                    .size(px(34.))
                     .on_click(cx.listener(|v, _, w, cx| v.export_colors(None, w, cx))),
             )
             .child(
                 button("new-color", tr("新增配色"), "plus", i, true)
                     .on_click(cx.listener(|v, _, w, cx| v.begin_scheme(None, w, cx))),
             );
-        let modes = surface(i)
-            .flex_row()
-            .items_center()
-            .px(px(16.))
-            .h(px(60.))
-            .gap(px(18.))
-            .flex_shrink_0()
-            .child(title(tr("外观模式"), 14., i.ink))
-            .child(grow())
-            .child(div().w(px(352.)).child(self.modes(cx)));
-        let groups = tabs(
-            "color-tabs",
-            std::iter::once(tr("全部"))
-                .chain(themes::GROUPS)
-                .enumerate()
-                .map(|(k, label)| (format!("group-{k}"), tr(label).into())),
-            self.studio.group.map_or(0, |k| k + 1),
-            cx,
-            |v, n, _, _| {
-                v.studio.group = n.checked_sub(1);
-                v.studio.scroll.set_offset(Point::default());
-            },
-        )
-        .suffix(
-            text(
-                tf("当前 · {0}", &[&scheme_label(&self.c.colors.active)]),
-                12.,
-                i.sub,
-            )
-            .max_w(px(220.))
-            .truncate(),
-        );
-        let schemes = self.c.colors.items();
-        let scroll = &self.studio.scroll;
-        let mut sticky = None;
-        let mut section = 0;
-        let mut list = col()
-            .id("scheme-list")
-            .size_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.studio.scroll)
-            .gap(px(14.));
-        for (g, label) in themes::GROUPS.iter().enumerate() {
-            if self.studio.group.is_some_and(|k| k != g) {
-                continue;
-            }
-            let rows = schemes
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| themes::original(&s.name).map_or(3, |p| p.group) == g)
-                .collect::<Vec<_>>();
-
-            let heading = tr(label);
-            // Bounds include the card's original insets. Push the sticky
-            // title out with its card and mask the rows under both corners.
-            if let Some(bounds) = scroll.bounds_for_item(section) {
-                let top = scroll.bounds().top() - scroll.offset().y;
-                if top > bounds.top() && top < bounds.bottom() {
-                    sticky = Some(
-                        div()
-                            .absolute()
-                            .top((bounds.bottom() - top - px(44.)).min(px(0.)))
-                            .left_0()
-                            .right_0()
-                            .h(px(44.))
-                            .bg(rgb(i.bg))
-                            .block_mouse_except_scroll()
-                            .child(
-                                col()
-                                    .size_full()
-                                    .rounded_t(px(13.))
-                                    .border_x_1()
-                                    .border_t_1()
-                                    .border_color(rgb(i.border))
-                                    .bg(rgb(i.card))
-                                    .px(px(9.))
-                                    .pt(px(9.))
-                                    .child(list_title(heading, rows.len(), i)),
-                            ),
-                    );
-                }
-            }
-            section += 1;
-            let mut block = list_card(i).child(list_title(heading, rows.len(), i));
-            if rows.is_empty() {
-                block = block.child(
-                    action(
-                        "custom-empty",
-                        tr("创建第一套配色"),
-                        "plus",
-                        i.accent,
-                        i.ink,
-                    )
-                    .h(px(56.))
-                    .bg(rgb(i.bg))
-                    .text_size(px(13.))
-                    .on_click(cx.listener(|v, _, w, cx| v.begin_scheme(None, w, cx))),
-                );
-            }
-            for (n, s) in rows {
-                block = block.child(self.scheme_row(s, n, cx));
-            }
-            list = list.child(block);
-        }
         col()
             .size_full()
             .gap(px(13.))
             .child(head)
-            .child(modes)
-            .child(groups)
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(list)
-                    .children(sticky),
-            )
+            .child(self.appearance_card(cx))
+            .child(PaletteList::Player.view(self, cx))
     }
 }
 

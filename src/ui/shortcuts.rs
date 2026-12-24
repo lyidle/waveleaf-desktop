@@ -58,6 +58,9 @@ pub(super) fn install(view: &Entity<Center>, w: &Window, cx: &mut App) {
     let keys = view.read(cx).c.keys.clone();
     let weak = view.downgrade();
     native_keys::install(&keys, cx, move |cmd, cx| {
+        if decision::raise(cx) {
+            return;
+        }
         let _ = window.update(cx, |_, w, cx| {
             let _ = weak.update(cx, |s, cx| {
                 if let Some(target) = s
@@ -159,17 +162,19 @@ impl Center {
                     i.accent,
                 )
             };
-            action(id, label, icon, i.sub, hover).on_click(cx.listener(move |s, _, w, cx| {
-                s.recorder.cancel();
-                ask(label, message, w, cx, move |s, _, cx| {
-                    let result = s.reset_keys(clear, cx);
-                    s.report(result, "");
-                    cx.notify()
-                })
-            }))
+            icon_button(id, icon, 16., label, i.sub, hover)
+                .size(px(30.))
+                .on_click(cx.listener(move |s, _, w, cx| {
+                    s.recorder.cancel();
+                    ask(label, message, w, cx, move |s, _, cx| {
+                        let result = s.reset_keys(clear, cx);
+                        s.report(result, "");
+                        cx.notify()
+                    })
+                }))
         };
         let actions = row()
-            .gap(px(4.))
+            .gap(px(8.))
             .child(bulk("clear-keys", true))
             .child(bulk("restore-keys", false));
         let groups = tabs(
@@ -288,41 +293,36 @@ impl Center {
                 cx.notify();
             }));
             let icon = |id: &str, name: &str, hint: String| {
-                action(format!("{id}-{cmd:?}"), "", name, i.sub, i.accent)
-                    .size(px(30.))
-                    .role(Role::Button)
-                    .aria_label(hint.clone())
-                    .menu_hint(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
+                let button = tool(format!("{id}-{cmd:?}"), name, hint, i).size(px(30.));
+                if id == "test" && active && r.testing {
+                    button.bg(rgb(i.tint))
+                } else {
+                    button
+                }
             };
             card = card.child(
                 row()
                     .min_h(px(50.))
                     .px(px(13.))
-                    .gap(px(6.))
+                    .gap(px(8.))
                     .child(text(cmd.label(), 14., i.ink).min_w_0().truncate())
                     .child(grow())
                     .child(record)
                     .child(
-                        choice(
-                            format!("test-{cmd:?}"),
-                            tr("检测"),
-                            "",
-                            i,
-                            active && r.testing,
-                        )
-                        .opacity(if key.is_empty() { 0.45 } else { 1. })
-                        .on_click(cx.listener(move |s, _, w, cx| {
-                            let cancel = active && s.recorder.testing;
-                            s.recorder.cancel();
-                            if s.c.keys.key(cmd).is_empty() {
-                                s.recorder.issue = Some((cmd, tr("未绑定快捷键").into()));
-                            } else if !cancel {
-                                s.recorder.active = Some(cmd);
-                                s.recorder.testing = true;
-                                s.focus_shortcuts(w, cx);
-                            }
-                            cx.notify();
-                        })),
+                        icon("test", "keyboard", tr("检测").into())
+                            .opacity(if key.is_empty() { 0.45 } else { 1. })
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                let cancel = active && s.recorder.testing;
+                                s.recorder.cancel();
+                                if s.c.keys.key(cmd).is_empty() {
+                                    s.recorder.issue = Some((cmd, tr("未绑定快捷键").into()));
+                                } else if !cancel {
+                                    s.recorder.active = Some(cmd);
+                                    s.recorder.testing = true;
+                                    s.focus_shortcuts(w, cx);
+                                }
+                                cx.notify();
+                            })),
                     )
                     .child(icon("clear", "x", tr("清除").into()).on_click(
                         cx.listener(move |s, _, _, cx| s.assign_key(cmd, String::new(), cx)),
@@ -352,7 +352,18 @@ impl Center {
         )
     }
     pub(super) fn shortcut(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Cx) {
+        if decision::inline(w, cx) {
+            return;
+        }
+        if decision::raise(cx) {
+            w.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         if w.has_active_dialog(cx) || popup::active(w, cx) {
+            return;
+        }
+        if w.context_stack().iter().any(|c| c.contains("NumberDraft")) {
             return;
         }
         let k = &e.keystroke;

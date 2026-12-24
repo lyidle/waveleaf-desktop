@@ -1,14 +1,57 @@
 use super::*;
-use crate::domain::lyrics::{Align, Colors, Desktop, Layout, PRESETS};
+use crate::domain::lyrics::{Align, Colors};
+use crate::ui::appearance::PaletteList;
 use crate::ui::player::desktop::{Phrase, caption};
+mod palette;
+#[cfg(all(test, debug_assertions))]
+mod tests;
+
+#[derive(Default)]
+pub(in crate::ui) struct CaptionSettings {
+    pub(in crate::ui) tab: usize,
+    pub(in crate::ui) group: Option<usize>,
+    pub(in crate::ui) scroll: ScrollHandle,
+    pub(in crate::ui) draft: Option<Box<palette::Draft>>,
+}
 
 impl Center {
+    pub(in crate::ui) fn caption_appearance(&self) -> (u8, bool) {
+        self.captions.draft.as_ref().map_or(
+            (self.c.caption_mode(), self.c.desktop.mode.is_none()),
+            |draft| (draft.mode, draft.linked),
+        )
+    }
+
+    pub(in crate::ui) fn set_caption_appearance(
+        &mut self,
+        mode: u8,
+        linked: bool,
+        w: &mut Window,
+        cx: &mut Cx,
+    ) {
+        self.close_color(cx);
+        if let Some(draft) = &mut self.captions.draft {
+            draft.mode = mode;
+            draft.linked = linked;
+        } else {
+            let mut next = self.c.clone();
+            next.set_caption_mode(mode, linked);
+            let changed = next.mode != self.c.mode;
+            if self.commit(next) && changed {
+                self.load_look(w, cx);
+            }
+        }
+        cx.notify();
+    }
+
     pub(in crate::ui) fn desktop_settings(&self, w: &Window, cx: &mut Cx) -> Div {
         let i = self.i;
-        let tab = self.desk.tab;
-        let d = &self.c.desktop;
-        let dark = dark(d.mode, w);
-        let mode = usize::from(dark);
+        let tab = self.captions.tab;
+        if let Some(draft) = self.captions.draft.as_deref() {
+            return self.edit_caption(draft, w, cx);
+        }
+        let mode = usize::from(dark(self.c.caption_mode(), w));
+        let compact = w.viewport_size().width < px(1050.) || w.viewport_size().height < px(660.);
         let toggle = button(
             "show-caption",
             if self.desk.enabled() {
@@ -21,76 +64,68 @@ impl Center {
             true,
         )
         .on_click(cx.listener(|s, _, w, cx| s.toggle_desktop(w, cx)));
+        let mut head = self
+            .head(
+                tr("桌面歌词"),
+                if tab == 2 {
+                    tr("点击配色即可应用，点击右侧铅笔编辑。")
+                } else {
+                    tr("按住歌词拖动窗口。锁定后，移到控制条原处点击锁图标解锁。")
+                },
+            )
+            .child(self.transfer_actions(
+                if tab == 2 {
+                    Part::Themes
+                } else {
+                    Part::Desktop
+                },
+                i,
+                cx,
+            ));
+        if tab == 2 {
+            head = head.child(
+                button("new-caption-theme", tr("新增配色"), "plus", i, true)
+                    .on_click(cx.listener(|s, _, w, cx| s.begin_caption(None, w, cx))),
+            );
+        }
         let mut page = col()
             .size_full()
-            .gap(px(12.))
-            .child(
-                self.head(tr("桌面歌词"), tr("将鼠标移至歌词顶部中央，即可解除锁定。"))
-                    .child(self.transfer_actions(
-                        if tab == 2 {
-                            Part::Themes
-                        } else {
-                            Part::Desktop
-                        },
-                        i,
-                        cx,
-                    ))
-                    .child(toggle),
-            )
+            .gap(px(if compact { 9. } else { 12. }))
+            .child(head.child(toggle))
             .child(tabs(
                 "caption-tabs",
                 [
                     ("caption-behavior".into(), tr("窗口与同步").into()),
-                    ("caption-layout".into(), tr("排版与字体").into()),
+                    ("caption-layout".into(), tr("歌词排版").into()),
                     ("caption-themes".into(), tr("歌词配色").into()),
                 ],
                 tab,
                 cx,
-                |s, k, _, _| s.desk.tab = k,
+                |s, k, _, cx| {
+                    s.close_color(cx);
+                    s.captions.tab = k;
+                },
             ));
         if tab == 0 {
             return page.child(self.behavior_settings(cx));
         }
-        let mut appearance = row()
-            .gap(px(6.))
-            .w_full()
-            .flex_shrink_0()
-            .child(title(tr("实时预览"), 15., i.ink))
-            .child(grow());
-        for (k, (label, icon)) in MODES.into_iter().enumerate() {
-            appearance = appearance.child(
-                action(
-                    format!("caption-mode-{k}"),
-                    tr(label),
-                    icon,
-                    if usize::from(d.mode) == k {
-                        i.accent
-                    } else {
-                        i.sub
-                    },
-                    i.accent,
-                )
-                .on_click(
-                    cx.listener(move |s, _, _, cx| s.preference(cx, |c| c.desktop.mode = k as u8)),
-                ),
-            );
+        page = page.child(self.appearance_card(cx));
+        if tab == 1 {
+            page.child(self.caption_preview(mode, self.c.desktop.layouts[mode].colors, w))
+                .child(self.layout_settings(mode, cx))
+        } else {
+            page.child(PaletteList::Lyrics(mode).view(self, cx))
         }
-        let layout = d.layouts[mode];
+    }
+
+    fn caption_preview(&self, mode: usize, colors: Colors, w: &Window) -> Stateful<Div> {
+        let d = &self.c.desktop;
+        let dark = mode == 1;
+        let mut layout = d.layouts[mode];
+        layout.colors = colors;
         let mut rows = vec![];
-        for (n, (line, translation, reading)) in [
-            (
-                tr("灯火落在水面上"),
-                "Lights on the water",
-                "dēng huǒ luò zài shuǐ miàn shàng",
-            ),
-            (
-                tr("晚风掠过安静的湖岸"),
-                "Evening along the shore",
-                "wǎn fēng lüè guò ān jìng de hú àn",
-            ),
-        ]
-        .into_iter()
-        .enumerate()
+        for (n, (line, translation, reading)) in
+            crate::ui::player::sample_lines().into_iter().enumerate()
         {
             if n > 0 && !layout.double {
                 break;
@@ -115,12 +150,7 @@ impl Center {
                 sub,
             });
         }
-        let family = if d.fonts[mode].is_empty() {
-            font::FAMILY.to_owned()
-        } else {
-            d.fonts[mode].clone()
-        };
-        let preview = col()
+        col()
             .id("lyrics-preview")
             .w_full()
             .flex_shrink_0()
@@ -129,19 +159,12 @@ impl Center {
             .overflow_y_scroll()
             .px(px(20.))
             .py(px(13.))
-            .font_family(family)
             .bg(linear_gradient(
                 115.,
                 linear_color_stop(rgb(if dark { 0x171c2b } else { 0xfbfaff }), 0.),
                 linear_color_stop(rgb(if dark { 0x2e3248 } else { 0xe3eafb }), 1.),
             ))
-            .child(caption(layout, rows));
-        page = page.child(appearance).child(preview);
-        if tab == 1 {
-            page.child(self.layout_settings(mode, cx))
-        } else {
-            page.child(self.caption_themes(mode, cx))
-        }
+            .child(caption(layout, rows))
     }
 
     fn behavior_settings(&self, cx: &Cx) -> Stateful<Div> {
@@ -152,26 +175,9 @@ impl Center {
                 .child(title(tr("窗口行为"), 16., i.ink))
                 .child(grow())
                 .child(
-                    action(
-                        "reset-caption",
-                        tr("恢复默认设置"),
-                        "rotate-ccw",
-                        i.sub,
-                        i.accent,
-                    )
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.preference(cx, |c| {
-                            let current = std::mem::take(&mut c.desktop);
-                            c.desktop = Desktop {
-                                themes: current.themes,
-                                selected: current.selected,
-                                fonts: current.fonts,
-                                mode: current.mode,
-                                layouts: current.layouts,
-                                ..Default::default()
-                            };
-                        })
-                    })),
+                    tool("reset-caption", "rotate-ccw", tr("恢复默认设置"), i).on_click(
+                        cx.listener(|s, _, _, cx| s.preference(cx, |c| c.desktop.reset_behavior())),
+                    ),
                 ),
         );
         for (n, (label, on)) in [
@@ -207,48 +213,27 @@ impl Center {
                     })),
             );
         }
-        let color = d.background;
+        let color = self.preview_background();
         let background = panel(i)
             .gap(px(8.))
             .child(
                 row()
                     .w_full()
+                    .gap(px(10.))
                     .child(title(tr("歌词背景"), 16., i.ink))
                     .child(grow())
+                    .child(self.color_field(swatch::Slot::Background, tr("歌词背景"), color, cx))
                     .child(
-                        row()
-                            .control("caption-background")
-                            .cursor_pointer()
-                            .gap(px(9.))
-                            .h(px(32.))
-                            .child(text(format!("#{color:06X}"), 13., i.sub))
-                            .child(
-                                div()
-                                    .h(px(24.))
-                                    .w(px(49.))
-                                    .rounded(px(6.))
-                                    .border_1()
-                                    .border_color(rgb(i.border))
-                                    .bg(rgb(color)),
-                            )
-                            .on_click(cx.listener(move |_, _, w, cx| {
-                                let owner = cx.weak_entity();
-                                let default = Desktop::default().background;
-                                swatch::open(
-                                    tr("歌词背景"),
-                                    color,
-                                    default,
-                                    w,
-                                    cx,
-                                    move |value, _, cx| {
-                                        let _ = owner.update(cx, |s, cx| {
-                                            s.preference(cx, |c| {
-                                                c.desktop.background = value.unwrap_or(default)
-                                            });
-                                        });
-                                    },
-                                );
-                            })),
+                        tool(
+                            "reset-caption-background",
+                            "rotate-ccw",
+                            tr("重置歌词背景"),
+                            i,
+                        )
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.close_color(cx);
+                            s.preference(cx, |c| c.desktop.reset_background())
+                        })),
                     ),
             )
             .child(self.numeric(
@@ -270,11 +255,9 @@ impl Center {
                 row()
                     .child(title(tr("歌词同步"), 16., i.ink))
                     .child(grow())
-                    .child(
-                        action("reset-sync", tr("重置"), "rotate-ccw", i.sub, i.accent).on_click(
-                            cx.listener(|s, _, _, cx| s.preference(cx, |c| c.desktop.offset = 0)),
-                        ),
-                    ),
+                    .child(tool("reset-sync", "rotate-ccw", tr("重置"), i).on_click(
+                        cx.listener(|s, _, _, cx| s.preference(cx, |c| c.desktop.offset = 0)),
+                    )),
             )
             .child(self.numeric(
                 "sync",
@@ -301,79 +284,20 @@ impl Center {
         let i = self.i;
         let d = &self.c.desktop;
         let layout = d.layouts[mode];
-        let family = if d.fonts[mode].is_empty() {
-            tr("默认字体").to_owned()
-        } else {
-            d.fonts[mode].clone()
-        };
-        let mut body = panel(i)
-            .gap(px(10.))
-            .child(
-                row()
-                    .child(title(tr("排版与字体"), 16., i.ink))
-                    .child(grow())
-                    .child(
-                        action(
-                            "reset-type",
-                            tr("恢复默认设置"),
-                            "rotate-ccw",
-                            i.sub,
-                            i.accent,
-                        )
-                        .on_click(cx.listener(move |s, _, _, cx| {
+        let mut body = panel(i).gap(px(10.)).child(
+            row()
+                .child(title(tr("歌词排版"), 16., i.ink))
+                .child(grow())
+                .child(
+                    tool("reset-type", "rotate-ccw", tr("恢复默认设置"), i).on_click(cx.listener(
+                        move |s, _, _, cx| {
                             s.preference(cx, |c| {
-                                c.desktop.selected = None;
-                                c.desktop.layouts[mode] = Layout::new(mode == 1);
-                                c.desktop.fonts[mode].clear();
+                                c.desktop.reset_layout(mode);
                             })
-                        })),
-                    ),
-            )
-            .child(
-                row()
-                    .child(text(tr("字体"), 14., i.ink))
-                    .child(grow())
-                    .child(popup::trigger(true, |anchor| {
-                        action("font-select", family, "chevron-down", i.sub, i.accent)
-                            .max_w(px(300.))
-                            .on_click(cx.listener(move |s, _, w, cx| {
-                                let mut fonts = cx.text_system().all_font_names();
-                                fonts.retain(|f| {
-                                    !f.starts_with(['.', '@']) && !f.is_empty() && f.len() <= 160
-                                });
-                                fonts.sort();
-                                fonts.dedup();
-                                fonts.insert(0, String::new());
-                                let entries = fonts
-                                    .into_iter()
-                                    .enumerate()
-                                    .map(|(k, font)| {
-                                        let owner = cx.weak_entity();
-                                        let selected = s.c.desktop.fonts[mode] == font;
-                                        let label = if font.is_empty() {
-                                            tr("默认字体").to_owned()
-                                        } else {
-                                            font.clone()
-                                        };
-                                        popup::Item::new(
-                                            format!("caption-font-{k}"),
-                                            "type",
-                                            label,
-                                            move |_, cx| {
-                                                let _ = owner.update(cx, |s, cx| {
-                                                    s.preference(cx, |c| {
-                                                        c.desktop.fonts[mode] = font.clone()
-                                                    })
-                                                });
-                                            },
-                                        )
-                                        .checked(selected)
-                                    })
-                                    .collect();
-                                popup::open(anchor(), entries, s.i.menu(), w, cx);
-                            }))
-                    })),
-            );
+                        },
+                    )),
+                ),
+        );
         for (n, label, v, min, max) in [
             (0, tr("字号"), layout.size, 16, 68),
             (1, tr("不透明度（%）"), layout.opacity, 10, 100),
@@ -398,30 +322,31 @@ impl Center {
                 },
             ));
         }
-        body = body.child(self.palette_fields(mode, true, cx));
-        let mut alignment = row()
+        let alignment = row()
             .gap(px(8.))
             .child(text(tr("对齐方式"), 14., i.ink))
             .child(grow());
+        let mut options = segments("caption-alignment", i);
         for (n, key) in [Align::Left, Align::Center, Align::Right, Align::Stagger]
             .into_iter()
             .enumerate()
         {
             let label = [tr("靠左"), tr("居中"), tr("靠右"), tr("阶梯式")][n];
-            alignment = alignment.child(
-                action(
+            options = options.item(
+                layout.align == key,
+                choice(
                     format!("caption-align-{n}"),
                     label,
                     "",
-                    if layout.align == key { i.accent } else { i.sub },
-                    i.accent,
+                    i,
+                    layout.align == key,
                 )
                 .on_click(cx.listener(move |s, _, _, cx| {
                     s.preference(cx, |c| c.desktop.layouts[mode].align = key)
                 })),
             );
         }
-        body = body.child(alignment);
+        body = body.child(alignment.child(options));
         for (n, (label, on)) in [
             (tr("描边阴影"), layout.shadow),
             (tr("显示翻译"), layout.translation),
@@ -452,221 +377,5 @@ impl Center {
             );
         }
         form_scroll("caption-type").child(body)
-    }
-
-    fn palette_fields(&self, mode: usize, only_outline: bool, cx: &Cx) -> Div {
-        let i = self.i;
-        let colors = self.c.desktop.layouts[mode].colors;
-        let values = |c: Colors| [c.current, c.next, c.stroke, c.shadow];
-        let mut form = col().gap(px(9.)).w_full();
-        for (n, (label, color)) in [
-            tr("已唱颜色"),
-            tr("未唱颜色"),
-            tr("描边颜色"),
-            tr("阴影颜色"),
-        ]
-        .into_iter()
-        .zip(values(colors))
-        .enumerate()
-        {
-            if only_outline && n < 2 {
-                continue;
-            }
-            form = form.child(
-                row()
-                    .w_full()
-                    .child(text(label, 14., i.ink))
-                    .child(grow())
-                    .child(
-                        row()
-                            .control(format!("ink-{n}"))
-                            .cursor_pointer()
-                            .gap(px(9.))
-                            .h(px(30.))
-                            .child(text(format!("#{color:06X}"), 13., i.sub))
-                            .child(
-                                div()
-                                    .h(px(24.))
-                                    .w(px(49.))
-                                    .rounded(px(6.))
-                                    .border_1()
-                                    .border_color(rgb(i.border))
-                                    .bg(rgb(color)),
-                            )
-                            .on_click(cx.listener(move |_, _, w, cx| {
-                                let owner = cx.weak_entity();
-                                swatch::open(
-                                    label,
-                                    color,
-                                    values(PRESETS[0].1[mode])[n],
-                                    w,
-                                    cx,
-                                    move |value, _, cx| {
-                                        let v =
-                                            value.unwrap_or_else(|| values(PRESETS[0].1[mode])[n]);
-                                        let _ = owner.update(cx, |s, cx| {
-                                            s.preference(cx, |c| {
-                                                c.desktop.selected = None;
-                                                let p = &mut c.desktop.layouts[mode].colors;
-                                                match n {
-                                                    0 => p.current = v,
-                                                    1 => p.next = v,
-                                                    2 => p.stroke = v,
-                                                    _ => p.shadow = v,
-                                                }
-                                            })
-                                        });
-                                    },
-                                );
-                            })),
-                    ),
-            );
-        }
-        form
-    }
-
-    fn caption_themes(&self, mode: usize, cx: &Cx) -> Stateful<Div> {
-        let i = self.i;
-        let d = &self.c.desktop;
-        let edit = panel(i)
-            .child(
-                row()
-                    .child(title(tr("当前配色"), 16., i.ink))
-                    .child(grow())
-                    .child(
-                        action(
-                            "reset-caption-colors",
-                            tr("重置"),
-                            "rotate-ccw",
-                            i.sub,
-                            i.accent,
-                        )
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.preference(cx, |c| {
-                                c.desktop.selected = None;
-                                c.desktop.layouts[mode].colors = PRESETS[0].1[mode]
-                            })
-                        })),
-                    )
-                    .child(
-                        button("new-caption-theme", tr("保存为新配色"), "plus", i, true)
-                            .on_click(cx.listener(|s, _, w, cx| s.name_theme(w, cx))),
-                    ),
-            )
-            .child(self.palette_fields(mode, false, cx));
-        let active_theme = d.active_palette();
-        let mut themes = list_card(i);
-        for (k, (name, palette)) in PRESETS
-            .iter()
-            .map(|(name, c)| (tr(name), *c))
-            .chain(d.themes.iter().map(|p| (p.name.as_str(), p.colors)))
-            .enumerate()
-        {
-            let active = active_theme == Some(k);
-            let mut item = list_item(("caption-theme", k), i, active)
-                .cursor_pointer()
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.preference(cx, |c| c.desktop.choose_palette(k))
-                }));
-            for color in [
-                palette[mode].current,
-                palette[mode].next,
-                palette[mode].stroke,
-                palette[mode].shadow,
-            ] {
-                item = item.child(
-                    div()
-                        .w(px(21.))
-                        .h(px(25.))
-                        .bg(rgb(color))
-                        .border_1()
-                        .border_color(rgb(i.border))
-                        .rounded(px(5.)),
-                );
-            }
-            item = item.child(
-                title(name.to_owned(), 14., if active { i.accent } else { i.ink })
-                    .flex_1()
-                    .min_w_0()
-                    .ml(px(6.))
-                    .truncate(),
-            );
-            if active {
-                item = item.child(glyph("check", 16., i.accent));
-            }
-            item = item.child(
-                icon_button(
-                    format!("export-caption-{k}"),
-                    "download",
-                    16.,
-                    tr("导出配色"),
-                    i.sub,
-                    i.accent,
-                )
-                .on_click(cx.listener(move |s, _, w, cx| {
-                    cx.stop_propagation();
-                    let theme = if let Some((name, colors)) = PRESETS.get(k) {
-                        crate::domain::lyrics::Theme {
-                            name: (*name).into(),
-                            colors: *colors,
-                        }
-                    } else {
-                        let Some(theme) = s.c.desktop.themes.get(k - PRESETS.len()) else {
-                            return;
-                        };
-                        theme.clone()
-                    };
-                    s.export_payload(crate::domain::transfer::Payload::Themes(vec![theme]), w, cx);
-                })),
-            );
-            if let Some(n) = k.checked_sub(PRESETS.len()) {
-                item = item.child(
-                    icon_button(
-                        format!("delete-caption-{k}"),
-                        "trash",
-                        16.,
-                        tr("删除配色"),
-                        i.sub,
-                        i.red,
-                    )
-                    .on_click(cx.listener(move |_, _, w, cx| {
-                        cx.stop_propagation();
-                        ask(
-                            tr("删除配色"),
-                            tr("移除此配色？当前显示效果会保留。").to_owned(),
-                            w,
-                            cx,
-                            move |s, _, cx| {
-                                if n < s.c.desktop.themes.len() {
-                                    s.preference(cx, |c| {
-                                        c.desktop.remove_theme(n);
-                                    });
-                                }
-                            },
-                        );
-                    })),
-                );
-            }
-            themes = themes.child(item);
-        }
-        form_scroll("caption-colors")
-            .gap(px(12.))
-            .child(edit)
-            .child(themes)
-    }
-
-    fn name_theme(&self, w: &mut Window, cx: &mut Cx) {
-        self.name_dialog(
-            tr("保存为新配色"),
-            tr("配色名称"),
-            tr("保存"),
-            w,
-            cx,
-            |s, name, _| {
-                let mut next = s.c.clone();
-                next.desktop.add_theme(name)?;
-                Ok(s.commit(next))
-            },
-        );
     }
 }

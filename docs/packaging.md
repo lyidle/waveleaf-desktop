@@ -39,9 +39,9 @@ pwsh -NoProfile -File scripts/package/macos.ps1
 
 按本机 Rust 工具链架构构建，部署目标为 macOS 12。原生安装包为 DMG，Windows 交叉构建的安装包为 ZIP。两种构建均生成便携 ZIP。默认使用临时签名，正式签名可通过 `WAVELEAF_SIGN_IDENTITY` 指定。分发前另行完成公证和目标系统实测。
 
-## 内嵌字体
+## 系统字体
 
-使用 `node scripts/package/font.mjs` 离线校验 [分组压缩的完整字体](../assets/LXGWWenKai-Regular.packed.br)。程序启动时在一个字体缓冲区内还原字形。详见[构建说明](build.md#资源与局部刷新)。
+应用和安装器使用系统字体。更换主题后应核对多语言显示与桌面歌词的测量结果。详见[构建说明](build.md#资源与局部刷新)。
 
 **升级验证**　欢迎页先检查默认目录和系统登记，自选路径也要验证安装记录和程序文件。写入前取得安装锁并完整复查，检测超时则不写入。同版本、降级、多份安装、架构不符时均不能覆盖。向导只会在用户确认后关闭已核对路径和启动身份的进程。升级程序先在同卷暂存并校验，切换时保留原文件，提交失败会尝试恢复。测试使用隔离目录，检查更新成功、取消、替换冲突、提交失败和另一份同名程序仍在运行的情况。
 
@@ -52,6 +52,6 @@ pwsh -NoProfile -File scripts/package/bundle-source.ps1 -SourceOnly
 pwsh -NoProfile -File scripts/package/verify-release.ps1 -SourceOnly
 ```
 
-这两个命令只在 `target/source/` 生成或校验源码 ZIP 和单项 SHA-256 清单。源包以 `waveleaf/` 为顶层目录，包含根说明、许可证、源码地图、文档与插图、构建脚本、锁文件、语言表、字体、图像和许可声明。文件选择见 [release.ps1](../scripts/lib/release.ps1)，与 Git 跟踪状态无关。校验会逐项与当前工作树比对。
+这两个命令只在 `target/source/` 生成或校验源码 ZIP 和单项 SHA-256 清单。源包以 `waveleaf-desktop/` 为顶层目录，包含根说明、许可证、源码地图、文档与插图、构建脚本、锁文件、语言表、图像和许可声明。文件选择见 [release.ps1](../scripts/lib/release.ps1)，与 Git 跟踪状态无关。校验会逐项与当前工作树比对。
 
 确认五个目标都来自当前源码后，运行 `pwsh -NoProfile -File scripts/package/bundle-source.ps1` 可重建 `dist/` 中的源码包和完整清单。随后用 `pwsh -NoProfile -File scripts/package/verify-release.ps1` 复验。仅需更新现有整套产物的摘要时，可在复验命令后加 `-WriteHashes`。

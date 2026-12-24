@@ -35,6 +35,7 @@ impl Language {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 pub fn active_name() -> &'static str {
     NAMES[ACTIVE.load(Ordering::Relaxed)]
 }

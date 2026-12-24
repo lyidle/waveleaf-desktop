@@ -91,9 +91,7 @@ pub fn show(remove: bool) -> Result<()> {
     }
     let bytes = env::current_exe()?.metadata()?.len();
     gpui_kit::application().with_assets(Icons).run(move |cx| {
-        if let Err(e) = font::init(cx) {
-            crate::startup_failed(e);
-        }
+        font::init(cx);
         let title = language::title();
         let size = size(px(714.), px(539.));
         let opts = WindowOptions {
@@ -862,8 +860,10 @@ impl Render for Wizard {
                         .justify_start()
                         .gap(px(8.))
                         .child(brand(i, 20.))
-                        .child(strong(language::title(), 14., i.ink)),
-                ),
+                        .child(strong(language::title(), 14., i.ink))
+                        .flex_1(),
+                )
+                .caption_buttons(i.ink),
             )
             .child(hero)
             .child(

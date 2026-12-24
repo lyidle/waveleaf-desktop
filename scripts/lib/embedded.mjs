@@ -7,13 +7,6 @@ import { brotliDecompressSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 
 import { catalog } from './catalog.mjs';
-import { unpackFont } from './font-pack.mjs';
-
-export function verifyFont(bytes) {
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),
-        '2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b');
-}
-
 const targets = {
     'windows-x64': 'Windows x64',
     'windows-x86': 'Windows x86 · 32 位',
@@ -38,11 +31,8 @@ export function checkEmbeddedAssets(program, { target, metalSource = false }) {
         assert.equal(binary.indexOf(data, at + 1), -1, 'Duplicate resource ' + path);
         return binary.subarray(at, at + data.length);
     };
-    const font = unpackFont(check('assets/LXGWWenKai-Regular.packed.br'));
-    verifyFont(font);
-    check('assets/OFL.txt');
     // The PNG stays in the source package. Pin the source and the actual
-    // encoded bytes from the locked build, just like the bundled font.
+    // encoded bytes from the locked build.
     const source = readFileSync(new URL('../../assets/dusk.png', import.meta.url));
     const digest = data => createHash('sha256').update(data).digest('hex');
     assert.equal(digest(source), '2cba1ea1142771b51e3a039096b71ab40aa0e8e36734b11a1732e2937b58e3eb');
@@ -58,7 +48,7 @@ export function checkEmbeddedAssets(program, { target, metalSource = false }) {
     const notices = brotliDecompressSync(check('assets/THIRD-PARTY.txt.br')).toString('utf8');
     const project = readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8').replace(/\r\n/g,'\n').trim();
     assert(notices.includes('\n[1]\n' + project + '\n'), 'Missing Waveleaf license');
-    for (const label of ['Waveleaf · GPL-3.0-only', 'Lucide Icons', 'gpui-kit 1.0.0', 'rodio 0.21.1', 'cpal 0.16.0', 'lofty 0.26.0', 'LXGW WenKai Regular 1.530', 'SIL OPEN FONT LICENSE']) {
+    for (const label of ['Waveleaf · GPL-3.0-only', 'Lucide Icons', 'gpui-kit 1.0.0', 'rodio 0.21.1', 'cpal 0.16.0', 'lofty 0.26.0']) {
         assert(notices.includes(label), 'Missing notice ' + label);
     }
     if (metalSource) {

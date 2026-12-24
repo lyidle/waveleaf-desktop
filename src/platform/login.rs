@@ -1,5 +1,7 @@
 //! User-scoped login integration. Never activated by restoring a configuration.
-use anyhow::{Context, Result, ensure};
+use anyhow::Result;
+#[cfg(not(target_os = "linux"))]
+use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -21,7 +23,9 @@ impl Login {
             Self::Priority => "高优先级",
         })
     }
-    pub const DESCRIPTION: &'static str = if cfg!(target_os = "macos") {
+    pub const DESCRIPTION: &'static str = if cfg!(target_os = "linux") {
+        "支持提前启动的桌面会优先启动应用，其他桌面按常规方式启动。"
+    } else if cfg!(target_os = "macos") {
         "高优先级使用当前用户的交互式 LaunchAgent，下次登录生效。"
     } else {
         "高优先级使用当前用户的登录任务，启动两秒后恢复普通优先级。"
@@ -162,11 +166,6 @@ pub fn apply(exe: &Path, previous: Login, next: Login) -> Result<()> {
     }
     Ok(())
 }
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn apply(_: &Path, _: Login, next: Login) -> Result<()> {
-    ensure!(next == Login::Off, crate::i18n::tr("此平台不支持登录启动"));
-    Ok(())
-}
 
 #[cfg(windows)]
 pub fn restore_priority() {
@@ -181,6 +180,16 @@ pub fn restore_priority() {
         }
     });
 }
+#[cfg(target_os = "linux")]
+pub fn apply(exe: &Path, _: Login, next: Login) -> Result<()> {
+    crate::linux::desktop_entry::autostart(
+        exe,
+        &identity(exe),
+        next != Login::Off,
+        next == Login::Priority,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

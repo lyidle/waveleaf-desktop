@@ -129,8 +129,10 @@ impl Center {
                         );
                         let message = message.clone();
                         w.open_alert_dialog(cx, move |dialog, _, _| {
+                            let dialog =
+                                dialog.entrance(gpui_kit::component::dialog::DialogEntrance::Fade);
                             let mut body = col().gap(px(10.)).child(text(
-                                tr("检查路径、文件和读取权限后重新扫描。可点击歌曲重试。"),
+                                tr("检查路径、文件和读取权限后重新扫描。可再次播放歌曲重试。"),
                                 14.,
                                 i.sub,
                             ));
@@ -157,6 +159,7 @@ impl Center {
                                 );
                             }
                             dialog
+                                .centered()
                                 .title(message.clone())
                                 .description(body)
                                 .width(px(500.))
@@ -170,6 +173,7 @@ impl Center {
                 bar = bar.child(
                     icon_button("batch", "list-checks", 17., tr("批量操作"), i.sub, i.accent)
                         .on_click(cx.listener(|s, _, _, cx| {
+                            s.library.picked = None;
                             s.selection.active = true;
                             cx.notify();
                         })),

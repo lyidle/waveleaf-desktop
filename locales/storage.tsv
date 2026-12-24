@@ -30,7 +30,7 @@ zh-CN	en	ja
 单项配色可在外观设置中导出。	Export individual palettes from Appearance.	「外観設定」で個別に配色を書き出せます。
 包含应用内和全局快捷键。	App and global shortcuts.	アプリ内とグローバルのショートカット。
 包含窗口行为、同步偏移、两套排版和配色。	Window behavior, timing offset, both layouts and colors.	ウインドウの動作、同期のずれ、2 種類のレイアウトと配色。
-自定义的桌面歌词配色。	Custom desktop lyrics palettes.	デスクトップ歌詞のカスタム配色。
+包含预设和自定义配色的明暗两套颜色。	Light and dark colors for preset and custom lyric palettes.	プリセットとカスタム配色の明暗両方の色を含みます。
 字号、行距、显示内容和位置。	Font size, spacing, content and position.	文字サイズ、行間、表示内容、位置。
 只保存歌曲路径，不复制音乐文件。	Only track paths are saved. Audio files are not copied.	曲のパスだけを保存します。音楽ファイルはコピーしません。
 含音乐库路径、歌单和收听记录，不含音频、索引或日志。	Includes library paths, playlists and listening history. Excludes audio, indexes and logs.	ライブラリのパス、プレイリスト、再生履歴を含みます。音楽ファイル、索引、ログは含みません。
@@ -82,4 +82,3 @@ zh-CN	en	ja
 内存缓存	In-memory cache	メモリ内のキャッシュ
 已释放内存缓存	Released cached data from memory	メモリ内のキャッシュを解放しました
 正在处理…	Working…	処理中…
-移除	Remove	取り除く

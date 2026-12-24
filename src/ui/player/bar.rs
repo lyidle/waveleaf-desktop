@@ -1,5 +1,4 @@
 use super::*;
-use crate::domain::lyrics::{Align, PlayerStyle};
 use gpui_kit::base::ElementExt;
 use motion::Motion;
 use std::time::Duration;
@@ -33,7 +32,7 @@ impl Bar {
     pub(in crate::ui) fn is_open(&self) -> bool {
         self.open.target()
     }
-    pub(super) fn queue_open(&self) -> bool {
+    pub(in crate::ui) fn queue_open(&self) -> bool {
         self.current == Tool::Queue && self.open.target()
     }
     pub(in crate::ui) fn dismiss(&mut self) -> bool {
@@ -60,6 +59,9 @@ impl Center {
             return;
         }
         self.bar.eq.cancel();
+        if tool == Tool::Queue || matches!(self.library.picked, Some(BrowseItem::Queue(..))) {
+            self.library.picked = None;
+        }
         self.bar.current = tool;
         self.bar.open.set(true);
         match tool {
@@ -276,8 +278,7 @@ impl Center {
                     active(tool)
                 },
                 i.accent,
-            )
-            .size(px(31.));
+            );
             if tool == Tool::Volume {
                 let area = self.bar.volume.clone();
                 b = b
@@ -454,7 +455,7 @@ impl Center {
                         .id("player-appearance")
                         .overflow_y_scroll()
                         .max_h(max)
-                        .child(self.lyric_controls(i, cx)),
+                        .child(self.lyric_controls(i, cx, false)),
                 );
             }
         }
@@ -473,11 +474,21 @@ impl Center {
             })),
         );
         let area = self.bar.flyout.clone();
+        let view = w.viewport_size();
+        let width = px(width).min((view.width - px(24.)).max(px(0.)));
+        let bottom = px(BAR + 5. - (1. - alpha) * 13.);
+        let right = if tool == Tool::Volume {
+            view.width - self.bar.volume.get().center().x - width / 2.
+        } else {
+            px(17.)
+        };
         let panel = surface(i)
             .relative()
             .control("player-panel")
             .p(px(if tool == Tool::Volume { 8. } else { 15. }))
-            .w(px(width))
+            .w(width)
+            .max_h((view.height - bottom - px(8.)).max(px(0.)))
+            .overflow_hidden()
             .shadow_lg()
             .occlude()
             .on_prepaint(move |bounds, _, _| area.set(bounds))
@@ -493,13 +504,8 @@ impl Center {
             .child(body);
         div()
             .absolute()
-            .right(if tool == Tool::Volume {
-                (w.viewport_size().width - self.bar.volume.get().center().x - px(width / 2.))
-                    .max(px(8.))
-            } else {
-                px(17.)
-            })
-            .bottom(px(BAR + 5. - (1. - alpha) * 13.))
+            .right(right.clamp(px(8.), (view.width - width - px(8.)).max(px(8.))))
+            .bottom(bottom)
             .opacity(alpha)
             .child(panel)
     }
@@ -513,11 +519,16 @@ impl Center {
             return div();
         };
         let tags = &self.library.tracks[idx].tags;
+        let item = BrowseItem::Queue(n, idx);
         let color = if current { i.accent } else { i.ink };
         div().h(px(51.)).w_full().child(
             clickable(
                 format!("queued-{n}"),
-                if current { i.tint } else { i.card },
+                if current || self.library.picked == Some(item) {
+                    i.tint
+                } else {
+                    i.card
+                },
                 i.bg,
             )
             .w_full()
@@ -533,98 +544,7 @@ impl Center {
                     .child(text(tags.artist.clone(), 12., i.sub).truncate()),
             )
             .child(text(clock(tags.millis), 13., color))
-            .on_click(cx.listener(move |s, _, _, cx| {
-                if let Some(path) = s.transport.queue.select(n)
-                    && let Some(&id) = s.library.positions.get(path)
-                {
-                    s.start_track(id, 0, false, true, cx);
-                }
-            })),
-        )
-    }
-    fn lyric_controls(&self, i: Ink, cx: &Cx) -> Div {
-        let cfg = self.c.player_style;
-        let mut controls = col().gap(px(8.)).flex_shrink_0();
-        for (k, label, value, min, max, step) in [
-            (0, tr("字号"), cfg.size, 12, 46, 1),
-            (1, tr("歌词间距"), cfg.gap, 0, 34, 1),
-            (2, tr("水平偏移"), cfg.x, -180, 180, 5),
-            (3, tr("垂直偏移"), cfg.y, -160, 160, 5),
-        ] {
-            controls = controls.child(self.numeric(
-                "lyrics",
-                k,
-                label,
-                (value, min, max, step),
-                i,
-                cx,
-                move |c, v| match k {
-                    0 => c.player_style.size = v,
-                    1 => c.player_style.gap = v,
-                    2 => c.player_style.x = v,
-                    _ => c.player_style.y = v,
-                },
-            ));
-        }
-        let mut align = row()
-            .w_full()
-            .gap(px(4.))
-            .child(text(tr("歌词位置"), 14., i.ink))
-            .child(grow());
-        for (k, key) in [Align::Left, Align::Center, Align::Right]
-            .into_iter()
-            .enumerate()
-        {
-            align =
-                align.child(
-                    action(
-                        format!("align-{k}"),
-                        [tr("靠左"), tr("居中"), tr("靠右")][k],
-                        "",
-                        if cfg.align == key { i.accent } else { i.sub },
-                        i.accent,
-                    )
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.preference(cx, |c| c.player_style.align = key)
-                    })),
-                );
-        }
-        controls = controls.child(align);
-        for (k, label, on) in [
-            (0, tr("显示翻译"), cfg.translation),
-            (1, tr("显示罗马音"), cfg.roman),
-        ] {
-            controls = controls.child(
-                switch_hit(format!("lyrics-flag-{k}"))
-                    .w_full()
-                    .h(px(32.))
-                    .justify_between()
-                    .child(text(label, 14., i.ink))
-                    .child(toggle(on, i))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.preference(cx, |c| {
-                            if k == 0 {
-                                c.player_style.translation = !on
-                            } else {
-                                c.player_style.roman = !on
-                            }
-                        })
-                    })),
-            );
-        }
-        controls.child(
-            row().w_full().justify_end().child(
-                action(
-                    "reset-player-lyrics",
-                    tr("恢复默认设置"),
-                    "rotate-ccw",
-                    i.sub,
-                    i.accent,
-                )
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.preference(cx, |c| c.player_style = PlayerStyle::default())
-                })),
-            ),
+            .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx))),
         )
     }
     pub(in crate::ui) fn preference(&mut self, cx: &mut Cx, apply: impl FnOnce(&mut Config)) {
@@ -665,7 +585,14 @@ impl Center {
                         icon_button(key("minus"), "minus", 14., tr("减少"), i.sub, i.accent)
                             .on_click(change(-step)),
                     )
-                    .child(text(v.to_string(), 14., i.ink).w(px(54.)).text_center())
+                    .child(div().w(px(58.)).child(number(
+                        key("value"),
+                        v,
+                        (min, max),
+                        cx.listener(move |s, next: &i32, _, cx| {
+                            s.preference(cx, |c| apply(c, *next));
+                        }),
+                    )))
                     .child(
                         icon_button(key("plus"), "plus", 14., tr("增加"), i.sub, i.accent)
                             .on_click(change(step)),

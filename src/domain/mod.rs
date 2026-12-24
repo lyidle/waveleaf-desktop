@@ -10,7 +10,9 @@ pub mod catalog;
 pub mod listening;
 
 pub mod lyrics;
+pub(crate) mod timestamp;
 
 pub(crate) mod tones;
 
+pub mod plugins;
 pub mod transfer;

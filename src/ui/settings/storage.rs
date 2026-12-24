@@ -1,5 +1,6 @@
 //! Measure storage only when this page is requested. Artwork lives in memory.
 use super::*;
+use crate::ui::popup::MenuHint;
 use crate::{
     domain::config::IndexMode,
     storage::{database, size_label},
@@ -23,36 +24,53 @@ impl Center {
     ) -> Div {
         let i = self.i;
         let copy = path.clone();
+        let value = path.display().to_string();
+        let action = |kind: &str, icon: &str, hint| {
+            tool(format!("{kind}-{id}"), icon, hint, i)
+                .tab_index(0)
+                .focus_visible(move |s| s.bg(rgb(i.tint)))
+        };
         let mut item = row()
-            .gap(px(7.))
-            .pt(px(10.))
-            .min_h(px(56.))
+            .gap(px(8.))
+            .pt(px(12.))
+            .min_h(px(60.))
             .w_full()
             .border_t_1()
             .border_color(rgb(i.border))
+            .child(glyph(
+                if remove.is_some() {
+                    "folder"
+                } else {
+                    "file-clock"
+                },
+                17.,
+                i.accent,
+            ))
             .child(
                 col()
                     .flex_1()
                     .min_w_0()
                     .gap(px(4.))
                     .child(title(label, 14., i.ink).truncate())
-                    .child(text(path.display().to_string(), 13., i.sub).truncate()),
+                    .child(
+                        text(value.clone(), 13., i.sub)
+                            .truncate()
+                            .id(format!("path-{id}"))
+                            .menu_hint(move |w, cx| {
+                                component::tooltip::Tooltip::new(value.clone()).build(w, cx)
+                            }),
+                    ),
             )
+            .child(action("copy", "copy", tr("复制路径")).on_click(cx.listener(
+                move |s, _, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(copy.display().to_string()));
+                    s.report(Ok(()), tr("路径已复制"));
+                    cx.notify()
+                },
+            )))
             .child(
-                button(format!("copy-{id}"), tr("复制"), "copy", i, false)
-                    .aria_label(tr("复制路径"))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(
-                            copy.display().to_string(),
-                        ));
-                        s.report(Ok(()), tr("路径已复制"));
-                        cx.notify()
-                    })),
-            )
-            .child(
-                button(format!("open-{id}"), tr("打开"), "folder-open", i, false)
-                    .aria_label(tr("打开文件夹"))
-                    .on_click(cx.listener(move |s, _, _, cx| {
+                action("open", "folder-open", tr("打开文件夹")).on_click(cx.listener(
+                    move |s, _, _, cx| {
                         let result = if id == "logs" {
                             crate::storage::diagnostics::directory(&s.db.root)
                                 .and_then(|dir| crate::platform::reveal(&dir, true))
@@ -61,20 +79,29 @@ impl Center {
                         };
                         s.report(result, "");
                         cx.notify()
-                    })),
+                    },
+                )),
             );
         if let Some(n) = remove {
             item = item.child(
-                danger_button(format!("forget-root-{n}"), tr("移除"), "minus", i)
-                    .aria_label(tr("从音乐库移除"))
-                    .on_click(cx.listener(move |s, _, w, cx| s.remove_root(n, w, cx))),
+                icon_button(
+                    format!("forget-root-{n}"),
+                    "minus",
+                    16.,
+                    tr("从音乐库移除"),
+                    i.sub,
+                    i.red,
+                )
+                .tab_index(0)
+                .focus_visible(move |s| s.bg(rgb(i.tint)))
+                .on_click(cx.listener(move |s, _, w, cx| s.remove_root(n, w, cx))),
             );
         }
         item
     }
     pub(super) fn folders_panel(&self, cx: &Cx) -> Div {
         let i = self.i;
-        let mut list = panel(i).gap(px(10.)).child(
+        let mut list = panel(i).p(px(18.)).gap(px(12.)).child(
             row()
                 .gap(px(8.))
                 .child(glyph("music", 17., i.accent))
@@ -230,21 +257,24 @@ impl Center {
                 size_label,
             ));
         }
-        let mut modes = row()
+        let modes = row()
             .w_full()
             .gap(px(5.))
             .child(title(tr("搜索索引"), 16., i.ink))
             .child(grow());
+        let mut options = segments("search-index", i);
         for (id, label, mode) in [
             ("index-off", tr("关闭"), IndexMode::Off),
             ("index-demand", tr("按需"), IndexMode::Demand),
             ("index-auto", tr("自动"), IndexMode::Auto),
         ] {
-            modes = modes.child(
+            options = options.item(
+                self.c.index_mode == mode,
                 choice(id, label, "", i, self.c.index_mode == mode)
                     .on_click(cx.listener(move |s, _, _, cx| s.set_index_mode(mode, cx))),
             );
         }
+        let modes = modes.child(options);
         let hint = match self.c.index_mode {
             IndexMode::Off => tr("直接匹配歌曲信息，不保留搜索文本。"),
             IndexMode::Demand => tr("首次搜索时为匹配范围内的歌曲建立索引。"),

@@ -17,7 +17,9 @@ impl Center {
                 ),
         );
         for (k, p) in self.c.catalog.playlists.iter().enumerate() {
-            let selected = self.library.scope == Scope::Playlist(k);
+            let item = BrowseItem::Collection(Scope::Playlist(k));
+            let selected =
+                self.library.scope == Scope::Playlist(k) || self.library.picked == Some(item);
             let group = SharedString::from(format!("nav-list-{k}"));
             let label = p.name.clone();
             let remove = icon_button(
@@ -88,7 +90,7 @@ impl Center {
                 .child(remove)
                 .menu_hint(move |w, cx| Tooltip::new(label.clone()).build(w, cx))
                 .on_click(
-                    cx.listener(move |s, _, w, cx| s.select_scope(Scope::Playlist(k), w, cx)),
+                    cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx)),
                 ),
             );
         }
@@ -175,45 +177,8 @@ impl Center {
         };
         let hint = format!("{name}\n{subtitle} · {}", time_span(group.millis));
         let id: SharedString = format!("collection-{k}").into();
-        let action = |id: &str, icon: &str, label: &'static str| {
-            icon_button(
-                format!("collection-{id}-{k}"),
-                icon,
-                15.,
-                label,
-                0xffffff,
-                0xffffff,
-            )
-            .bg(rgba(0x111827b8))
-        };
-        let art = art.relative().child(
-            row()
-                .absolute()
-                .inset_0()
-                .justify_center()
-                .gap(px(7.))
-                .invisible()
-                .group_hover(id.clone(), |s| s.visible())
-                .child(
-                    action("play", "play-solid", tr("播放")).on_click(cx.listener(
-                        move |s, _, _, cx| {
-                            cx.stop_propagation();
-                            let ids = s.library.group_tracks(k, &s.c);
-                            s.play_indices(&ids, false, cx);
-                        },
-                    )),
-                )
-                .child(
-                    action("menu", "ellipsis", tr("更多操作")).on_click(cx.listener(
-                        move |s, e: &ClickEvent, w, cx| {
-                            cx.stop_propagation();
-                            s.group_menu(k, e.position(), w, cx);
-                        },
-                    )),
-                ),
-        );
-        let card = clickable(id.clone(), i.card, i.bg)
-            .group(id)
+        let item = BrowseItem::Collection(scope);
+        let card = clickable(id, i.card, i.bg)
             .flex_col()
             .items_center()
             .justify_center()
@@ -234,7 +199,7 @@ impl Center {
                     s.group_menu(k, e.position, w, cx);
                 }),
             )
-            .on_click(cx.listener(move |s, _, w, cx| s.select_scope(scope, w, cx)));
+            .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx)));
         div().size_full().p(px(4.)).child(card)
     }
 }

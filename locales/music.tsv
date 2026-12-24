@@ -80,14 +80,13 @@ zh-CN	en	ja
 音频输出	Audio output	音声出力
 导出歌单	Export playlist	プレイリストを書き出す
 暂无匹配项	No matches	一致する項目がありません
-更多操作	More actions	その他の操作
 返回	Back	戻る
 拖动调整顺序	Drag to reorder	ドラッグで並べ替え
 {0} 位艺术家	{0} artists	アーティスト {0} 組
 {0} 张专辑	{0} albums	アルバム {0} 枚
 {0} 首无法读取	Unreadable tracks: {0}	読み取れない曲 {0} 件
 {0} 处路径无法访问	Inaccessible paths: {0}	アクセスできないパス {0} 件
-检查路径、文件和读取权限后重新扫描。可点击歌曲重试。	Check paths, files and permissions, then rescan. Click a track to retry.	パス、ファイル、アクセス権を確認して再スキャンしてください。曲をクリックすると再試行できます。
+检查路径、文件和读取权限后重新扫描。可再次播放歌曲重试。	Check paths, files and permissions, then rescan. Play a track again to retry.	パス、ファイル、アクセス権を確認して再スキャンしてください。曲をもう一度再生すると再試行できます。
 批量操作	Select tracks	一括操作
 排序方式	Sort by	並び順
 按名称排序	Name	名前順

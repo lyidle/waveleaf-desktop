@@ -5,7 +5,7 @@ mod browser;
 mod flip;
 mod library;
 mod lifecycle;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod media;
 mod motion;
 mod native_keys;
@@ -17,9 +17,10 @@ mod shell;
 mod shortcuts;
 mod swatch;
 mod transport;
+#[cfg_attr(target_os = "linux", path = "tray/linux.rs")]
 mod tray;
 use artwork::Artwork;
-use library::{Library, Scope, Sort};
+use library::{BrowseItem, Library, Scope, Sort};
 use transport::{Drag, Phase, Transport, clock};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -27,11 +28,14 @@ enum Page {
     General,
     Appearance,
     Keys,
+    PlayerLyrics,
     Desktop,
     Storage,
+    Plugins,
     About,
 }
 
+mod decision;
 mod failure;
 mod message;
 use message::Message;
@@ -80,6 +84,7 @@ struct Center {
     regions: regions::Regions,
     art: Artwork,
     page: Page,
+    plugins: Option<settings::plugins::Hub>,
     space: settings::Space,
     storage_tab: usize,
     log_rows: Option<Result<Vec<String>>>,
@@ -88,14 +93,20 @@ struct Center {
     installed: bool,
     setting_busy: bool,
     page_motion: PageMotion,
-    license: Option<(bool, SharedString)>,
+    license: Option<SharedString>,
     detail: player::Detail,
     bar: player::Bar,
     desk: player::Desk,
+    captions: settings::CaptionSettings,
 }
 
 pub(crate) fn window_options() -> WindowOptions {
     let mut opts = TitleBar::window_options();
+    #[cfg(target_os = "linux")]
+    {
+        opts.window_decorations = Some(WindowDecorations::Client);
+        opts.app_id = Some("waveleaf".into());
+    }
     opts.focus &=
         std::env::var_os("WAVELEAF_NO_ACTIVATE").as_deref() != Some(std::ffi::OsStr::new("1"));
     #[cfg(all(debug_assertions, feature = "qa"))]
@@ -113,13 +124,13 @@ pub fn run(db: Store, c: Config) {
     if interrupted {
         record(&db.root, Event::Interrupted);
     }
+    #[cfg(not(target_os = "linux"))]
     let _instance = crate::installer::running::register();
     let app = gpui_kit::application().with_assets(Icons);
     app.on_reopen(tray::reopen);
     app.run(move |cx| {
-        if let Err(e) = font::init(cx) {
-            crate::startup_failed(e);
-        }
+        c.motion_mode.apply(cx);
+        font::init(cx);
         if interrupted {
             failure::interrupted(cx);
         }
@@ -141,6 +152,8 @@ pub fn run(db: Store, c: Config) {
         };
         let activate = opts.focus && opts.show;
         let opening = gpui_kit::open_window(opts, cx, move |w, cx| {
+            #[cfg(target_os = "linux")]
+            crate::linux::use_app_title(w, true);
             #[cfg(windows)]
             if !activate {
                 crate::platform::background_window(w);
@@ -161,7 +174,7 @@ pub fn run(db: Store, c: Config) {
             .detach();
             lifecycle::install(&center, w, cx);
             if activate {
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 media::install(&center, w, cx);
                 shortcuts::install(&center, w, cx);
             }
@@ -193,6 +206,12 @@ impl Center {
         let studio = Studio::new(&c, w, cx);
         let i = studio.draft.ink(dark(c.mode, w));
         i.apply(cx);
+        cx.observe_window_activation(w, |_, w, cx| {
+            if w.is_window_active() {
+                motion::sync_system(cx);
+            }
+        })
+        .detach();
         cx.observe_window_appearance(w, |s, w, cx| {
             if s.studio.draft.mode == 0 {
                 s.preview(w, cx, false);
@@ -243,8 +262,10 @@ impl Center {
             detail: player::Detail::default(),
             bar: Default::default(),
             desk: Default::default(),
+            captions: Default::default(),
             art: Artwork::new(),
             page: Page::Library,
+            plugins: None,
             space: Default::default(),
             storage_tab: 0,
             log_rows: None,
@@ -290,6 +311,9 @@ impl Center {
         self.notice = Some(Message::Warning(tr(key).into()));
     }
     fn show_page(&mut self, page: Page, w: &mut Window, cx: &mut Cx) {
+        self.close_color(cx);
+        self.library.picked = None;
+        self.captions.draft = None;
         if self.studio.editing.is_some() {
             self.load_look(w, cx);
         }
@@ -350,9 +374,11 @@ fn ask(
     let body = body.into();
     let action = Rc::new(action);
     w.open_alert_dialog(cx, move |a, _, _| {
+        let a = a.entrance(gpui_kit::component::dialog::DialogEntrance::Fade);
         let owner = owner.clone();
         let action = action.clone();
         a.confirm()
+            .centered()
             .title(label)
             .description(body.clone())
             .width(px(440.))
@@ -505,45 +531,91 @@ mod tests {
         let color = cx.debug_bounds("preview-color-5").unwrap().center();
         cx.simulate_click(color, Default::default());
         cx.run_until_parked();
-        cx.update(|w, cx| assert!(w.has_active_dialog(cx)));
-        let reset = cx.debug_bounds("reset-swatch").unwrap().center();
-        cx.simulate_click(reset, Default::default());
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
+        let seed = cx.update(|_, cx| view.read(cx).studio.draft.seed.rgb());
+        let plane = cx.debug_bounds("color-plane").expect("color popup plane");
+        let strip = cx.debug_bounds("color-hue").expect("color popup hue");
         cx.update(|w, cx| {
             assert!(!w.has_active_dialog(cx));
-            assert!(
-                view.read(cx)
-                    .studio
-                    .draft
-                    .tune
-                    .overrides
-                    .iter()
-                    .all(|mode| mode[5].is_none())
+            assert!(plane.top() >= px(0.) && strip.bottom() <= w.viewport_size().height);
+        });
+        cx.simulate_click(plane.center(), Default::default());
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let s = view.read(cx);
+            let d = &s.studio.draft;
+            assert_eq!(d.seed.rgb(), seed);
+            assert_eq!(d.tune.contrast, 100);
+            assert!(d.tune.overrides[s.i.dark as usize][5].is_some());
+        });
+        let format = cx.debug_bounds("color-format").expect("format selector");
+        cx.simulate_click(format.center(), Default::default());
+        cx.run_until_parked();
+        let rgb = cx.debug_bounds("color-RGB").expect("RGB");
+        cx.simulate_click(rgb.center(), Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("color-value-2").is_some());
+        assert!(cx.debug_bounds("reset-swatch").is_none());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                assert!(v.studio.picker.is_none());
+                assert!(v.studio.editing.is_some());
+                assert!(v.studio.draft.tune.overrides[v.i.dark as usize][5].is_some());
+                v.studio.draft.tune.overrides = [[Some(0x203040); 6]; 2];
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        let reset = cx
+            .debug_bounds("reset-mode-overrides")
+            .expect("mode reset")
+            .center();
+        cx.simulate_click(reset, Default::default());
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            let v = view.read(cx);
+            let active = usize::from(v.i.dark);
+            assert_eq!(v.studio.draft.tune.overrides[active], [None; 6]);
+            assert_eq!(
+                v.studio.draft.tune.overrides[1 - active],
+                [Some(0x203040); 6]
             );
+            assert_eq!(v.studio.draft.tune.contrast, 100);
+            assert_eq!(v.studio.draft.seed.rgb(), seed);
         });
     }
 
     #[gpui_kit::test]
     fn closing_asks_once_and_cancel_keeps_the_decision_open(cx: &mut TestAppContext) {
-        use gpui_kit::component::WindowExt;
+        use gpui_kit::{component::WindowExt, px, size};
         let tmp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
         let (db, cfg) = Store::open(tmp.path().to_owned()).unwrap();
         cx.update(gpui_kit::init);
         let mut subject = None;
-        let (_, cx) = cx.add_window_view(|w, cx| {
+        let window = cx.open_window(size(px(1216.), px(780.)), |w, cx| {
             let view = cx.new(|cx| Center::new(db, cfg, w, cx));
             subject = Some(view.clone());
             Root::new(view, w, cx)
         });
         let view = subject.unwrap();
-        cx.update(|w, cx| {
+        window
+            .update(cx, |_, w, cx| {
+                view.update(cx, |s, cx| {
+                    assert_eq!(s.c.minimize_to_tray, None);
+                    s.close_requested(w, cx);
+                    assert!(!w.has_active_dialog(cx));
+                });
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let prompt = cx.update(|cx| super::decision::current(cx));
+        assert_eq!(cx.update(|cx| cx.windows().len()), 1);
+        cx.simulate_keystrokes(prompt, "escape");
+        cx.run_until_parked();
+        cx.update(|cx| {
+            assert!(!super::decision::raise(cx));
             view.update(cx, |s, cx| {
-                assert_eq!(s.c.minimize_to_tray, None);
-                s.close_requested(w, cx);
-                assert!(w.has_active_dialog(cx));
-                w.close_dialog(cx);
-                assert!(!w.has_active_dialog(cx));
                 assert_eq!(s.c.minimize_to_tray, None);
                 for choice in [true, false] {
                     assert!(s.remember_close(choice, cx));
@@ -552,6 +624,39 @@ mod tests {
                 }
             });
         });
+    }
+
+    #[gpui_kit::test]
+    fn tray_quit_on_write_failure_can_cancel_or_exit_without_restoring(cx: &mut TestAppContext) {
+        use gpui_kit::{component::WindowExt, px, size};
+        let tmp = tempfile::tempdir_in(env!("OUT_DIR")).unwrap();
+        let (db, cfg) = Store::open(tmp.path().to_owned()).unwrap();
+        std::fs::create_dir(db.root.join("waveleaf.db")).unwrap();
+        cx.update(gpui_kit::init);
+        let mut subject = None;
+        let window = cx.open_window(size(px(1216.), px(780.)), |w, cx| {
+            let view = cx.new(|cx| Center::new(db, cfg, w, cx));
+            subject = Some(view.clone());
+            Root::new(view, w, cx)
+        });
+        let view = subject.unwrap();
+        for (keys, count) in [("escape", 1), ("enter", 1), ("tab enter", 0)] {
+            window
+                .update(cx, |_, w, cx| {
+                    view.update(cx, |s, cx| {
+                        s.transport.unsaved = 1;
+                        s.tray_action(super::lifecycle::Action::Exit, w, cx);
+                        assert!(!w.has_active_dialog(cx));
+                    });
+                })
+                .unwrap();
+            cx.run_until_parked();
+            let prompt = cx.update(|cx| super::decision::current(cx));
+            assert_eq!(cx.update(|cx| cx.windows().len()), 2);
+            cx.simulate_keystrokes(prompt, keys);
+            cx.run_until_parked();
+            assert_eq!(cx.update(|cx| cx.windows().len()), count);
+        }
     }
 
     #[gpui_kit::test]

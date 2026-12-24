@@ -3,7 +3,10 @@ mod audio;
 mod domain;
 mod i18n;
 mod incident;
+#[cfg_attr(target_os = "linux", path = "installer/linux.rs")]
 mod installer;
+#[cfg(target_os = "linux")]
+mod linux;
 mod native_report;
 mod packed;
 mod platform;
@@ -43,12 +46,14 @@ fn start() -> Result<()> {
     if incident::init() {
         return Ok(());
     }
+    #[cfg(any(not(target_os = "linux"), all(debug_assertions, feature = "qa")))]
     let has = |arg: &str| env::args_os().skip(1).any(|v| v == arg);
     #[cfg(all(debug_assertions, feature = "qa"))]
     if has("--snapshots") {
         return ui::qa::screens();
     }
     #[cfg(all(debug_assertions, feature = "qa"))]
+    #[cfg(not(target_os = "linux"))]
     if has("--snap-setup") {
         return installer::show(false);
     }
@@ -56,9 +61,11 @@ fn start() -> Result<()> {
     if has("--login-early") {
         platform::login::restore_priority();
     }
+    #[cfg(not(target_os = "linux"))]
     if has("--uninstall") {
         return installer::show(true);
     }
+    #[cfg(not(target_os = "linux"))]
     if has("--install") {
         return installer::show(false);
     }
