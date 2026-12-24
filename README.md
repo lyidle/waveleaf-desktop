@@ -108,11 +108,11 @@ Windows、macOS 和 Linux 使用 Rust 与 GPUI，鸿蒙电脑使用 ArkUI 与 Ru
 
 听澜使用 Rust 2024 和 GPUI Kit 构建原生窗口，使用 Rodio、CPAL、Symphonia 与 Lofty 处理音频及标签。准备好[开发环境](docs/build.md#开发环境)后，在仓库根目录运行以下命令。
 
-在项目根目录打开[开发菜单](docs/build.md#开发菜单与隔离验收)。方向键或行首快捷键定位，回车执行，P 预览。需要固定步骤时直接执行命名命令。
+在项目根目录打开[开发菜单](docs/build.md#开发菜单与隔离验收)。Windows 选 **1 · 启动 Windows 开发版** 后按回车，或用 `-Build` 直接启动。菜单支持方向键和行首快捷键，按 P 预览。
 
 ```powershell
 .\scripts\dev.ps1                  # 打开菜单
-.\scripts\dev.ps1 dev              # 增量编译，启动开发版
+.\scripts\dev.ps1 -Build           # 跳过菜单，增量编译并启动开发版
 .\scripts\dev.ps1 windows-qa -Plan # 查看独立界面验收步骤
 node scripts/dev.mjs --list
 ```

@@ -83,5 +83,10 @@ if ($Music) {
 }
 if ($PSCmdlet.ShouldProcess("$binary ($data)", "启动听澜 $($start.Arguments)".TrimEnd())) {
     Write-Host "启动听澜  $binary  ($data)"
-    [Diagnostics.Process]::Start($start).Dispose()
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        if ($process.WaitForExit(2000) -and $process.ExitCode -ne 0) {
+            throw "听澜开发版启动后退出，退出码 $($process.ExitCode)。请检查 $data 下的启动日志。"
+        }
+    } finally { $process.Dispose() }
 }
