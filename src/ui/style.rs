@@ -1,3 +1,7 @@
+mod scroll;
+#[cfg(test)]
+pub(crate) use scroll::SCROLL_EDGE;
+pub(crate) use scroll::{FormScroll, PAGE_PAD, RAIL, form_scroll, scroll_pane, with_bar};
 mod number;
 pub(crate) use number::number;
 mod segments;
@@ -199,18 +203,6 @@ pub fn row() -> Div {
 }
 pub fn col() -> Div {
     div().flex().flex_col()
-}
-/// GPUI paints a 3 px focus ring outside the input. Extend the viewport on
-/// all edges while leaving labels aligned with the surrounding page.
-pub fn form_scroll(id: impl Into<ElementId>) -> Stateful<Div> {
-    let gutter = px(5.);
-    col()
-        .id(id)
-        .flex_1()
-        .min_h_0()
-        .m(-gutter)
-        .p(gutter)
-        .overflow_y_scroll()
 }
 pub fn grow() -> Div {
     div().flex_1().min_w_0()
@@ -547,63 +539,6 @@ pub fn tool(
 }
 pub fn panel(i: Ink) -> Div {
     surface(i).p(px(17.)).gap(px(14.)).flex_shrink_0()
-}
-
-pub const RAIL: f32 = 13.;
-pub const MIN_THUMB: f32 = 34.;
-
-/// The kit hides this rail when all items fit. Leave a wider hit target than
-/// the resting thumb, and use the palette of this particular window.
-pub fn with_bar<E: InteractiveElement + ParentElement>(
-    parent: E,
-    id: &'static str,
-    handle: &(impl component::scroll::ScrollbarHandle + Clone),
-    i: Ink,
-) -> E {
-    use component::scroll::{Scrollbar, ScrollbarAxis, ScrollbarMode};
-    let bar = Scrollbar::vertical(handle)
-        .id("vertical")
-        .mode(ScrollbarMode::Always)
-        .viewport_from_layout()
-        .max_fps(60)
-        .styles(|styles| {
-            styles
-                .track(|s| {
-                    s.width(px(RAIL))
-                        .bg(transparent_black())
-                        .border_color(transparent_black())
-                })
-                .track_hover(|s| {
-                    s.width(px(RAIL))
-                        .bg(rgb(i.sub).opacity(0.08).into())
-                        .border_color(transparent_black())
-                })
-                .track_active(|s| {
-                    s.width(px(RAIL))
-                        .bg(rgb(i.accent).opacity(0.09).into())
-                        .border_color(transparent_black())
-                })
-                .thumb(|s| {
-                    s.width(px(7.))
-                        .inset(px(2.))
-                        .radius(px(4.))
-                        .min_length(px(MIN_THUMB))
-                        .bg(rgb(blend(i.card, i.sub, 55)))
-                })
-                .thumb_hover(|s| s.width(px(9.)).inset(px(2.)).radius(px(5.)).bg(rgb(i.sub)))
-                .thumb_active(|s| {
-                    s.width(px(9.))
-                        .inset(px(2.))
-                        .radius(px(5.))
-                        .bg(rgb(i.accent))
-                })
-        });
-    Scrollbar::bind_scroll_parent(
-        parent,
-        std::rc::Rc::new(handle.clone()),
-        ScrollbarAxis::Vertical,
-    )
-    .child(div().id(id).absolute().inset_0().child(bar))
 }
 
 pub struct Icons;

@@ -33,6 +33,7 @@ function Get-WaveleafSourceFiles([string]$Root) {
         'scripts/lib/mac-link.rs','scripts/lib/mac-signature.mjs','scripts/lib/mac-tools.psm1',
         'AGENTS.md','README.md','sourcemap/INDEX.md',
         'docs/first-run.png','docs/palette.png','docs/plugins.png','docs/player.png','docs/player-dark.png',
+        'docs/queue-drawer.png',
         'assets/dusk.png','assets/LICENSE-LUCIDE','assets/LXGWWenKai-Regular.packed.br','assets/MochiMono-Regular.otf.br','assets/OFL-LXGW.txt','assets/OFL-Mochi.txt',
         'scripts/lib/font-pack.mjs','scripts/package/fonts.mjs',
         'assets/THIRD-PARTY.txt.br',

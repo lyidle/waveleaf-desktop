@@ -4,6 +4,7 @@ use motion::Motion;
 use std::time::Duration;
 use std::{cell::Cell, rc::Rc};
 mod equalizer;
+mod queue;
 type HitArea = Rc<Cell<Bounds<Pixels>>>;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +63,9 @@ impl Center {
         self.bar.eq.cancel();
         if tool == Tool::Queue || matches!(self.library.picked, Some(BrowseItem::Queue(..))) {
             self.library.picked = None;
+        }
+        if self.bar.current != tool {
+            self.bar.open = Motion::default();
         }
         self.bar.current = tool;
         self.bar.open.set(true);
@@ -393,7 +397,7 @@ impl Center {
             Tool::Volume => ("", 52.),
             Tool::Tone => (tr("均衡器"), 514.),
             Tool::Output => (tr("播放设备"), 345.),
-            Tool::Queue => (tr("播放队列"), 388.),
+            Tool::Queue => return self.queue_drawer(alpha, i, w, cx),
             Tool::Style => (tr("歌词样式"), 350.),
         };
         let mut head = row()
@@ -436,46 +440,34 @@ impl Center {
                     ));
                 }
                 body = body.child(
-                    col()
-                        .id("bar-devices")
-                        .overflow_y_scroll()
-                        .max_h(max)
-                        .gap(px(3.))
-                        .child(self.device_options(i, cx)),
+                    scroll_pane(
+                        "bar-devices-bar",
+                        i,
+                        col()
+                            .id("bar-devices")
+                            .pr(px(RAIL + 2.))
+                            .gap(px(3.))
+                            .child(self.device_options(i, cx)),
+                    )
+                    .max_h(max)
+                    .mr(-px(15.)),
                 );
             }
-            Tool::Queue => {
-                let count = self.transport.queue.len();
-                head = head.child(text(tf("{0} 首", &[&count]), 13., i.sub));
-                let view = cx.entity();
-                if count == 0 {
-                    body = body.child(text(tr("队列为空"), 13., i.sub).py(px(18.)));
-                } else {
-                    let list = uniform_list("player-queue", count, move |range, _, cx| {
-                        view.update(cx, |s, cx| {
-                            range.map(|n| s.queue_entry(n, i, cx)).collect::<Vec<_>>()
-                        })
-                    })
-                    .w_full()
-                    .h(px(51. * count as f32).min(max))
-                    .track_scroll(&self.bar.queue);
-                    body = body.child(with_bar(
-                        div().relative().w_full().pr(px(8.)).child(list),
-                        "queue-scroll",
-                        &self.bar.queue,
-                        i,
-                    ));
-                }
-            }
+            Tool::Queue => unreachable!("queue has its own drawer"),
             Tool::Style => {
                 head =
                     head.child(self.transfer_actions(crate::domain::transfer::Part::Player, i, cx));
                 body = body.child(
-                    col()
-                        .id("player-appearance")
-                        .overflow_y_scroll()
-                        .max_h(max)
-                        .child(self.lyric_controls(i, cx, false)),
+                    scroll_pane(
+                        "player-appearance-bar",
+                        i,
+                        col()
+                            .id("player-appearance")
+                            .pr(px(RAIL + 2.))
+                            .child(self.lyric_controls(i, cx, false)),
+                    )
+                    .max_h(max)
+                    .mr(-px(15.)),
                 );
             }
         }
@@ -531,44 +523,6 @@ impl Center {
             .bottom(bottom)
             .opacity(alpha)
             .child(panel)
-    }
-    fn queue_entry(&self, n: usize, i: Ink, cx: &Cx) -> Div {
-        let q = &self.transport.queue;
-        let current = n == q.cursor();
-        let Some(path) = q.at(n) else {
-            return div();
-        };
-        let Some(&idx) = self.library.positions.get(path) else {
-            return div();
-        };
-        let tags = &self.library.tracks[idx].tags;
-        let item = BrowseItem::Queue(n, idx);
-        let color = if current { i.accent } else { i.ink };
-        div().h(px(51.)).w_full().child(
-            clickable(
-                format!("queued-{n}"),
-                if current || self.library.picked == Some(item) {
-                    i.tint
-                } else {
-                    i.card
-                },
-                i.bg,
-            )
-            .w_full()
-            .px(px(9.))
-            .gap(px(10.))
-            .h(px(48.))
-            .child(text((n + 1).to_string(), 12., i.sub).w(px(33.)).truncate())
-            .child(
-                col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(title(tags.title.clone(), 14., color).truncate())
-                    .child(text(tags.artist.clone(), 12., i.sub).truncate()),
-            )
-            .child(text(clock(tags.millis), 13., color))
-            .on_click(cx.listener(move |s, e: &ClickEvent, w, cx| s.click_item(item, e, w, cx))),
-        )
     }
     pub(in crate::ui) fn preference(&mut self, cx: &mut Cx, apply: impl FnOnce(&mut Config)) {
         let mut next = self.c.clone();

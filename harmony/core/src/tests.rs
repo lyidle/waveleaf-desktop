@@ -26,6 +26,33 @@ fn subscription_round_trip_and_source_isolation() -> Result<()> {
 }
 
 #[test]
+fn queue_selection_and_removal_keep_the_remaining_order() -> Result<()> {
+    let mut p = Portal::default();
+    assert_eq!(p.request("queue", "a\nb\nc\nd", "b", 0)?, "1");
+    assert_eq!(p.request("select", "c", "", 0)?, "1");
+    assert_eq!(p.request("select", "missing", "", 0)?, "0");
+    assert_eq!(p.request("drop", "b", "", 0)?, "c");
+    assert_eq!(p.request("next", "", "", 0)?, "a");
+    assert_eq!(p.request("drop", "a", "", 0)?, "c");
+    assert_eq!(p.request("drop", "c", "", 0)?, "d");
+    assert_eq!(p.request("drop", "d", "", 0)?, "");
+    assert_eq!(p.request("next", "", "", 1)?, "");
+    Ok(())
+}
+
+#[test]
+fn selecting_a_shuffled_song_does_not_reshuffle_the_queue() -> Result<()> {
+    let mut p = Portal::default();
+    p.request("mode", "shuffle", "", 0)?;
+    p.request("queue", "a\nb\nc\nd", "b", 0)?;
+    let next = p.request("next", "", "", 1)?;
+    let following = p.request("next", "", "", 1)?;
+    assert_eq!(p.request("select", &next, "", 0)?, "1");
+    assert_eq!(p.request("next", "", "", 1)?, following);
+    Ok(())
+}
+
+#[test]
 fn ffi_owns_and_releases_results() {
     let ptr = unsafe { ffi::app_request(c"list".as_ptr(), c"".as_ptr(), c"".as_ptr(), 0) };
     assert!(!ptr.is_null());

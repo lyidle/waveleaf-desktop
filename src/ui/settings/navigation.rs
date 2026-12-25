@@ -19,9 +19,8 @@ impl Center {
         let mut list = col()
             .id("settings-nav")
             .gap(px(5.))
-            .min_h_0()
-            .flex_1()
-            .overflow_y_scroll();
+            .size_full()
+            .pr(px(RAIL));
         for (page, icon, label) in [
             (Page::General, "settings", tr("常规设置")),
             (Page::Appearance, "palette", tr("外观设置")),
@@ -80,6 +79,10 @@ impl Center {
                     .flex_shrink_0()
                     .bg(rgb(i.border)),
             )
-            .child(list)
+            .child(
+                scroll_pane("settings-nav-bar", i, list)
+                    .flex_1()
+                    .mr(-px(12.)),
+            )
     }
 }

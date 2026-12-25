@@ -262,13 +262,6 @@ impl Center {
             .size_full()
             .gap(px(14.))
             .child(title(tr("插件中心"), 23., self.i.ink))
-            .child(
-                col()
-                    .id("plugin-settings")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(list.pr(px(RAIL + 7.))),
-            )
+            .child(form_scroll("plugin-settings", self.i).child(list.flex_shrink_0()))
     }
 }

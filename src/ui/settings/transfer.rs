@@ -323,14 +323,7 @@ impl Center {
             .gap(px(12.))
             .child(header)
             .child(nav)
-            .child(
-                col()
-                    .id(("storage-body", self.storage_tab))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(body.pr(px(RAIL + 7.))),
-            )
+            .child(form_scroll(("storage-body", self.storage_tab), i).child(body.flex_shrink_0()))
     }
     // Read once per visit, away from paint and off the UI thread. Starting a
     // fresh read cancels delivery of an earlier snapshot after a clear.

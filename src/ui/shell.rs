@@ -1,7 +1,7 @@
 use super::*;
 use crate::i18n::Language;
 use crate::ui::popup::MenuHint as _;
-use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
+use gpui_kit::component::tooltip::Tooltip;
 
 impl Center {
     fn language_menu(&self, cx: &Cx) -> impl IntoElement + use<> {
@@ -238,14 +238,14 @@ impl Center {
         let bg = blend(i.card, i.bg, 65);
         let mut panel = col()
             .id("navigation-tree")
-            .overflow_y_scrollbar()
             .w(px(rail))
             .flex_shrink_0()
             .h_full()
             .bg(rgb(bg))
             .border_r_1()
             .border_color(rgb(i.border))
-            .px(px(13.))
+            .pl(px(13.))
+            .pr(px(RAIL))
             .pt(px(21.))
             .pb(px(15.))
             .gap(px(5.))
@@ -351,10 +351,9 @@ impl Center {
             );
         }
         panel = panel.child(folders);
-        div()
-            .h_full()
-            .flex_shrink_0()
-            .child(panel.child(self.playlists(bg, cx)))
+        div().h_full().flex_shrink_0().w(px(rail)).child(
+            scroll_pane("library-nav-bar", i, panel.child(self.playlists(bg, cx))).size_full(),
+        )
     }
     fn about(&self, cx: &mut Cx) -> Div {
         let i = self.i;
@@ -464,7 +463,7 @@ impl Center {
             .gap(px(14.))
             .child(title(tr("关于听澜"), 24., i.ink).pt(px(11.)).pb(px(8.)))
             .child(
-                form_scroll("about-scroll")
+                form_scroll("about-scroll", i)
                     .gap(px(15.))
                     .child(info)
                     .child(actions),
@@ -599,7 +598,7 @@ impl Render for Center {
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
-                            .px(px(27.))
+                            .px(px(PAGE_PAD))
                             .pt(px(13.))
                             .pb(px(20.))
                             .child(content),

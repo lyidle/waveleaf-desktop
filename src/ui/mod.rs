@@ -396,6 +396,9 @@ fn ask(
 }
 
 #[cfg(test)]
+mod scroll_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{Center, Store};
     use gpui_kit::{AppContext, TestAppContext, base::Root};

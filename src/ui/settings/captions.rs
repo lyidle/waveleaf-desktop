@@ -118,7 +118,7 @@ impl Center {
         }
     }
 
-    fn caption_preview(&self, mode: usize, colors: Colors, w: &Window) -> Stateful<Div> {
+    fn caption_preview(&self, mode: usize, colors: Colors, w: &Window) -> impl IntoElement + use<> {
         let d = &self.c.desktop;
         let dark = mode == 1;
         let mut layout = d.layouts[mode];
@@ -150,24 +150,27 @@ impl Center {
                 sub,
             });
         }
-        col()
-            .id("lyrics-preview")
-            .w_full()
-            .flex_shrink_0()
-            .max_h(w.viewport_size().height * 0.325)
-            .rounded(px(12.))
-            .overflow_y_scroll()
-            .px(px(20.))
-            .py(px(13.))
-            .bg(linear_gradient(
-                115.,
-                linear_color_stop(rgb(if dark { 0x171c2b } else { 0xfbfaff }), 0.),
-                linear_color_stop(rgb(if dark { 0x2e3248 } else { 0xe3eafb }), 1.),
-            ))
-            .child(caption(layout, rows).font_family(d.typeface.family()))
+        scroll_pane(
+            "lyrics-preview-bar",
+            self.i,
+            col()
+                .id("lyrics-preview")
+                .px(px(20.))
+                .py(px(13.))
+                .bg(linear_gradient(
+                    115.,
+                    linear_color_stop(rgb(if dark { 0x171c2b } else { 0xfbfaff }), 0.),
+                    linear_color_stop(rgb(if dark { 0x2e3248 } else { 0xe3eafb }), 1.),
+                ))
+                .child(caption(layout, rows).font_family(d.typeface.family())),
+        )
+        .w_full()
+        .flex_shrink_0()
+        .max_h(w.viewport_size().height * 0.325)
+        .rounded(px(12.))
     }
 
-    fn behavior_settings(&self, cx: &Cx) -> Stateful<Div> {
+    fn behavior_settings(&self, cx: &Cx) -> FormScroll {
         let d = &self.c.desktop;
         let i = self.i;
         let mut flags = panel(i).gap(px(5.)).child(
@@ -273,14 +276,14 @@ impl Center {
                 13.,
                 i.sub,
             ));
-        form_scroll("caption-flags")
+        form_scroll("caption-flags", i)
             .gap(px(13.))
             .child(flags)
             .child(background)
             .child(offset)
     }
 
-    fn layout_settings(&self, mode: usize, cx: &Cx) -> Stateful<Div> {
+    fn layout_settings(&self, mode: usize, cx: &Cx) -> FormScroll {
         let i = self.i;
         let d = &self.c.desktop;
         let layout = d.layouts[mode];
@@ -377,6 +380,6 @@ impl Center {
                     })),
             );
         }
-        form_scroll("caption-type").child(body)
+        form_scroll("caption-type", i).child(body)
     }
 }

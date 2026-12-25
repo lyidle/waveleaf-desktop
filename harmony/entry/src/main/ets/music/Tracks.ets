@@ -39,6 +39,17 @@ export function store(root: string, values: Track[]): void {
   atomicWrite(root + '/tracks.json', raw)
 }
 
+export function toggleFavorite(root: string, key: string): Track[] {
+  const rows = load(root)
+  const row = rows.find((item: Track) => item.key === key)
+  if (!row) {
+    throw new Error('歌曲已移除')
+  }
+  row.favorite = !row.favorite
+  store(root, rows)
+  return rows
+}
+
 async function extract(uri: string): Promise<Track> {
   const file = await fs.open(uri, fs.OpenMode.READ_ONLY)
   try {

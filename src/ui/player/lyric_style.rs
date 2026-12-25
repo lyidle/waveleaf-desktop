@@ -114,7 +114,7 @@ impl Center {
             )
             .child(self.transfer_actions(crate::domain::transfer::Part::Player, i, cx));
         col().size_full().gap(px(10.)).child(head).child(
-            form_scroll("player-lyrics-settings")
+            form_scroll("player-lyrics-settings", i)
                 .gap(px(12.))
                 .child(title(tr("实时预览"), 15., i.ink))
                 .child(preview(self.c.player_style, i))

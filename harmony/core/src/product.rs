@@ -52,6 +52,15 @@ impl Product {
                 self.queue = Queue::new(ids, Path::new(b), self.mode.shuffled());
                 "1".into()
             }
+            "select" => {
+                let Some(index) =
+                    (0..self.queue.len()).find(|&i| self.queue.at(i) == Some(Path::new(a)))
+                else {
+                    return Ok("0".into());
+                };
+                self.queue.select(index);
+                "1".into()
+            }
             "next" => {
                 let mode = if a == "ended" {
                     self.mode
@@ -64,8 +73,8 @@ impl Product {
                     .unwrap_or("")
                     .into()
             }
-            "later" => {
-                self.queue.insert(vec![a.into()], true);
+            "later" | "append" => {
+                self.queue.insert(a.lines().filter(|key| !key.is_empty()).map(Into::into).collect(), op == "later");
                 (0..self.queue.len())
                     .filter_map(|i| self.queue.at(i)?.to_str())
                     .collect::<Vec<_>>()

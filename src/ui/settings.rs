@@ -10,7 +10,7 @@ use super::*;
 use crate::domain::transfer::Part;
 use crate::platform::login::{self, Login};
 use gpui_kit::base::A11yDisabledExt;
-use gpui_kit::component::{input::InputState, scroll::ScrollableElement};
+use gpui_kit::component::input::InputState;
 use std::path::{Path, PathBuf};
 pub(super) use storage::Space;
 
@@ -419,15 +419,11 @@ impl Center {
                     .child(self.transfer_actions(Part::General, i, cx)),
             )
             .child(
-                col()
-                    .id("general-settings")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
+                form_scroll("general-settings", i)
                     .child(
                         col()
                             .gap(px(13.))
-                            .pr(px(RAIL + 7.))
+                            .flex_shrink_0()
                             .child(opening)
                             .child(panel(i).child(self.font_selector(FontTarget::Interface, i, cx)))
                             .child(panel(i).child(

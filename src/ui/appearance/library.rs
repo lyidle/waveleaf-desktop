@@ -262,13 +262,7 @@ impl PaletteList {
         .suffix(text(active, 12., i.sub).max_w(px(220.)).truncate());
         let mut sticky = None;
         let mut section = 0;
-        let mut list = col()
-            .id(list_id)
-            .size_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .gap(px(14.));
+        let mut list = form_scroll(list_id, i).track_scroll(scroll).gap(px(14.));
         for (g, label) in titles.iter().enumerate() {
             if group.is_some_and(|k| k != g) {
                 continue;
@@ -334,14 +328,11 @@ impl PaletteList {
             }
             list = list.child(block);
         }
-        col().flex_1().min_h_0().gap(px(10.)).child(groups).child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .overflow_hidden()
-                .child(list)
-                .children(sticky),
-        )
+        col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(10.))
+            .child(groups)
+            .child(list.sticky(sticky))
     }
 }

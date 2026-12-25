@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::lyrics::{Align, PlayerStyle};
 use crate::ui::popup::MenuHint as _;
-use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
+use gpui_kit::component::tooltip::Tooltip;
 use std::{path::PathBuf, time::Instant};
 mod bar;
 pub(super) mod desktop;
@@ -227,11 +227,15 @@ impl Center {
             layout = layout.child(plain_list(lines, scroll, viewport, i, cfg));
         } else if let Some(block) = lines.plain.first() {
             layout = layout.child(
-                col()
-                    .id("plain-lyrics")
-                    .max_h(viewport)
-                    .overflow_y_scrollbar()
-                    .child(plain_block(block.clone(), cfg)),
+                scroll_pane(
+                    "plain-lyrics-bar",
+                    i,
+                    col()
+                        .id("plain-lyrics")
+                        .px(px(RAIL))
+                        .child(plain_block(block.clone(), cfg)),
+                )
+                .max_h(viewport),
             );
         }
         layout

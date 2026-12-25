@@ -40,3 +40,4 @@ zh-CN	en	ja
 ，已取消 {0} 项	, {0} cancelled	、{0} 件をキャンセル
 请等待文件操作完成，或先取消任务	Wait for file operations to finish or cancel the task first	ファイル操作の完了を待つか、先に操作をキャンセルしてください
 完成当前文件后停止	Stopping after the current file	現在のファイルが完了したら停止します
+从播放队列移除	Remove from queue	再生キューから削除

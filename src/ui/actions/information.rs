@@ -1,6 +1,5 @@
 use super::*;
 use chrono::{DateTime, Local};
-use gpui_kit::component::scroll::ScrollableElement;
 
 fn date(ms: u64) -> String {
     if ms == 0 {
@@ -237,14 +236,17 @@ impl Center {
                         ),
                 )
                 .child(
-                    col()
-                        .id("song-information")
-                        .max_h((w.viewport_size().height - px(245.)).clamp(px(165.), px(530.)))
-                        .overflow_y_scrollbar()
-                        .pr(px(11.))
-                        .gap(px(12.))
-                        .child(details("file-text", tr("歌曲信息"), &media, wide, i).w_full())
-                        .child(channels),
+                    scroll_pane(
+                        "song-information-bar",
+                        i,
+                        col()
+                            .id("song-information")
+                            .pr(px(RAIL))
+                            .gap(px(12.))
+                            .child(details("file-text", tr("歌曲信息"), &media, wide, i).w_full())
+                            .child(channels),
+                    )
+                    .max_h((w.viewport_size().height - px(245.)).clamp(px(165.), px(530.))),
                 );
             d.centered()
                 .title(title(name.clone(), 18., i.ink).truncate())

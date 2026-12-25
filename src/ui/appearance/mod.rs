@@ -318,7 +318,7 @@ impl Center {
             .child(self.spectrum(cx))
             .child(self.tuning(cx));
         col().gap(px(14.)).size_full().child(head).child(
-            form_scroll("edit-scheme")
+            form_scroll("edit-scheme", i)
                 .debug_selector(|| "scroll-edit-scheme".into())
                 .child(body),
         )

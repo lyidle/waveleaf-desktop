@@ -273,7 +273,7 @@ impl Center {
             .child(head)
             .child(self.appearance_card(cx))
             .child(
-                form_scroll("caption-editor")
+                form_scroll("caption-editor", i)
                     .gap(px(9.))
                     .child(heading)
                     .children(

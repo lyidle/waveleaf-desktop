@@ -243,6 +243,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
             "range-all",
             "return-all",
             "queue-panel",
+            "queue-locate",
             "queue-close",
             "eq-open",
             "equalizer",
@@ -352,8 +353,9 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                     })
                     .unwrap(),
                 "artists" | "albums" | "statistics" | "return-all" | "track-details"
-                | "queue-panel" | "queue-close" | "lyric-panel" | "lyric-close" | "album-sort"
-                | "player-lyrics" | "desk-settings" | "keys" | "plugins" | "storage" => {
+                | "queue-panel" | "queue-locate" | "queue-close" | "lyric-panel"
+                | "lyric-close" | "album-sort" | "player-lyrics" | "desk-settings" | "keys"
+                | "plugins" | "storage" => {
                     if name == "statistics" {
                         view.update(cx, |s, _| listening_sample(s)).unwrap();
                     }
@@ -364,6 +366,7 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         "return-all" => "nav-0",
                         "album-sort" => "sort-options",
                         "queue-panel" => "queue",
+                        "queue-locate" => "queue-locate",
                         "lyric-panel" => "lyric-style",
                         "track-details" => "menu-details",
                         "player-lyrics" => "open-sliders-horizontal",
@@ -970,7 +973,15 @@ pub(super) fn capture(w: &mut Window, cx: &mut Cx) {
                         assert!(p.top() > px(30.) && p.bottom() < w.viewport_size().height);
                     }
                     "eq-close" => assert!(!s.bar.is_open()),
-                    "output-flyout" | "queue-panel" | "lyric-panel" => assert!(s.bar.is_open()),
+                    "output-flyout" | "lyric-panel" => assert!(s.bar.is_open()),
+                    "queue-panel" | "queue-locate" => {
+                        assert!(s.bar.queue_open());
+                        let p = cx.global::<Positions>().0["player-panel"];
+                        assert!((w.viewport_size().width - p.right()).abs() < px(1.));
+                        assert!(p.size.height > w.viewport_size().height * 0.55);
+                        assert!(p.size.width <= px(425.));
+                    }
+                    "queue-close" => assert!(!s.bar.is_open()),
                     "track-menu" | "album-sort" => {
                         assert!(popup::active(w, cx));
                     }

@@ -4,10 +4,7 @@ mod paths;
 mod removal;
 use super::*;
 use crate::ui::{self, font, path_field, style::*};
-use gpui_kit::{
-    component::{TitleBar, scroll::ScrollableElement},
-    *,
-};
+use gpui_kit::{component::TitleBar, *};
 use paths::{Inputs, Slot};
 use std::{path::Path, process::Command};
 
@@ -867,12 +864,15 @@ impl Render for Wizard {
             )
             .child(hero)
             .child(
-                col()
-                    .id("wizard-body")
-                    .min_h_0()
-                    .flex_1()
-                    .overflow_y_scrollbar()
-                    .child(col().px(px(32.)).pb(px(12.)).flex_shrink_0().child(content)),
+                scroll_pane(
+                    "wizard-scrollbar",
+                    i,
+                    col()
+                        .id("wizard-body")
+                        .size_full()
+                        .child(col().px(px(32.)).pb(px(12.)).flex_shrink_0().child(content)),
+                )
+                .flex_1(),
             );
         if let Some(err) = &self.error {
             layout = layout.child(label(err.clone(), 14., i.red).px(px(32.)).py(px(8.)));

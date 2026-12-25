@@ -65,6 +65,23 @@ impl Queue {
         self.cursor = n;
         self.current()
     }
+    /// Both orders must lose the entry, otherwise turning shuffle off would
+    /// restore it. When the current song goes away, select its successor.
+    pub fn remove_at(&mut self, position: usize) -> bool {
+        if position >= self.len() {
+            return false;
+        }
+        let removed = self.order.remove(position);
+        self.tracks.remove(removed);
+        self.cursor -= usize::from(position < self.cursor);
+        if self.cursor >= self.len() {
+            self.cursor = 0;
+        }
+        for index in &mut self.order {
+            *index -= usize::from(*index > removed);
+        }
+        true
+    }
     pub fn insert(&mut self, paths: Vec<PathBuf>, next: bool) {
         let mut seen = std::collections::HashSet::new();
         let paths: Vec<_> = paths
@@ -165,6 +182,32 @@ mod tests {
             Path::new("b"),
             shuffle,
         )
+    }
+    #[test]
+    fn removing_queue_rows_preserves_the_playing_track_in_both_orders() {
+        for shuffle in [true, false] {
+            let mut q = queue(shuffle);
+            let song = q.select(1).unwrap().to_owned();
+            assert!(!q.remove_at(3));
+            assert!(q.remove_at(0));
+            assert_eq!(q.cursor(), 0);
+            assert!(q.remove_at(1));
+            q.shuffle(!shuffle);
+            assert_eq!(q.len(), 1);
+            assert_eq!(q.current(), Some(song.as_path()));
+            assert!(q.remove_at(0));
+            assert!(q.is_empty());
+            assert_eq!(q.current(), None);
+            assert!(!q.remove_at(0));
+        }
+    }
+    #[test]
+    fn removing_current_advances_then_wraps_without_changing_order() {
+        let mut q = queue(false);
+        assert!(q.remove_at(1));
+        assert_eq!(q.current(), Some(Path::new("c")));
+        assert!(q.remove_at(1));
+        assert_eq!(q.current(), Some(Path::new("a")));
     }
     #[test]
     fn play_next_and_append_preserve_current_and_unique_order() {

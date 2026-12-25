@@ -343,11 +343,14 @@ impl Center {
             card = card.child(text(tr("未找到匹配的命令"), 14., i.sub).p(px(13.)))
         }
         body.child(
-            form_scroll(if r.global {
-                "global-bindings"
-            } else {
-                "local-bindings"
-            })
+            form_scroll(
+                if r.global {
+                    "global-bindings"
+                } else {
+                    "local-bindings"
+                },
+                i,
+            )
             .child(card),
         )
     }

@@ -24,6 +24,8 @@ const routes = [
     ['曲目信息与批量操作', 'src/ui/actions.rs:song_menu', 'src/ui/actions/information.rs:information', 'src/ui/actions/files.rs:complete_batch', 'src/storage/operations.rs:batch'],
     ['收听统计与排行榜', 'src/domain/listening.rs:add_at', 'src/ui/browser/statistics.rs:stats', 'src/ui/browser/statistics/charts.rs', 'src/ui/browser/statistics/palette.rs:format_slots', 'src/ui/browser.rs:time_span', 'src/ui/transport.rs:listened'],
     ['音频可读性与缓存', 'src/storage/library.rs:five_playable_partial_files_are_not_decode_failures', 'src/audio/length.rs', 'src/audio/tests.rs:seek_matrix'],
+    ['面板、设置和滚动条边距', 'src/ui/style/scroll.rs:with_bar', 'src/ui/style/scroll.rs:form_scroll', 'src/ui/style/scroll.rs:scroll_pane', 'src/ui/scroll_tests.rs:settings_rail_keeps_the_same_inset_at_each_width'],
+    ['右侧队列与移出曲目', 'src/ui/player/bar/queue.rs:queue_drawer', 'src/ui/player/bar/queue.rs:remove_queued', 'src/domain/queue.rs:remove_at'],
     ['播放队列与切歌', 'src/ui/transport.rs:play_in_view', 'src/domain/queue.rs:advance', 'src/ui/transport.rs:on_audio'],
     ['解码、时长与输出', 'src/audio/mod.rs:run', 'src/audio/length.rs:available_ms', 'src/audio/output.rs:open'],
     ['播放进度与局部刷新', 'src/ui/regions.rs:refresh_position', 'src/ui/regions.rs:displayed_position', 'src/ui/player.rs:timeline'],

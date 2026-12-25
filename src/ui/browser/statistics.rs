@@ -180,7 +180,7 @@ impl Center {
                     .unwrap_or_else(|| "—".into()),
             ),
         ];
-        let mut content = form_scroll("statistics-scroll").gap(px(14.));
+        let mut content = form_scroll("statistics-scroll", i).gap(px(14.));
         let columns = if width >= 916. { 6 } else { 3 };
         for (n, chunk) in overview[..6].chunks(columns).enumerate() {
             content =
@@ -341,7 +341,8 @@ impl Center {
             .flex_1()
             .min_w_0()
             .h_full()
-            .p(px(24.))
+            .py(px(24.))
+            .px(px(PAGE_PAD))
             .gap(px(17.))
             .child(
                 row()

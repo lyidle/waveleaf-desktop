@@ -244,12 +244,17 @@ impl Center {
             .child(self.preamp(i, cx))
             .child(nav)
             .child(
-                col()
-                    .id(format!("eq-scroll-{tab}"))
-                    .h(px(list_height))
-                    .w_full()
-                    .overflow_y_scroll()
-                    .child(lower),
+                scroll_pane(
+                    "eq-scrollbar",
+                    i,
+                    col()
+                        .id(format!("eq-scroll-{tab}"))
+                        .size_full()
+                        .pr(px(RAIL + 2.))
+                        .child(lower),
+                )
+                .h(px(list_height))
+                .mr(-px(15.)),
             )
     }
 
